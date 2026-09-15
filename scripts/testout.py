@@ -11,5 +11,5 @@ a = torch.randn((1, 3, 64, 64))
 b = torch.randn((1, 3, 56, 56))
 
 
-res = center_crop(a, b.shape[2:])
+res = torch.concat((center_crop(a, b.shape[2:]), b), dim=1)
 print(res.shape)
