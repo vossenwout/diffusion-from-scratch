@@ -1,5 +1,14 @@
 from torch import Tensor
-from torch.nn import Module, Conv2d, MaxPool2d, ConvTranspose2d, GroupNorm, SiLU, Linear
+from torch.nn import (
+    Module,
+    Conv2d,
+    MaxPool2d,
+    ConvTranspose2d,
+    GroupNorm,
+    SiLU,
+    Linear,
+    Identity,
+)
 from diffusion_from_scratch.utils import center_crop
 import torch
 
@@ -25,24 +34,23 @@ class ResBlock(Module):
         self.conv_1 = Conv2d(
             in_channels=in_channels,
             out_channels=out_channels,
-            kernel_size=(3, 3),
+            kernel_size=3,
             padding=1,
         )
         self.norm_2 = GroupNorm(num_channels=out_channels, num_groups=32)
         self.conv_2 = Conv2d(
             in_channels=out_channels,
             out_channels=out_channels,
-            kernel_size=(3, 3),
+            kernel_size=3,
             padding=1,
         )
         self.emb_proj = Linear(in_features=emb_dim, out_features=out_channels)
-        self.skip_proj = lambda x: x
-        if self.in_channels != self.out_channels:
+        self.skip_proj = Identity()
+        if in_channels != out_channels:
             self.skip_proj = Conv2d(
                 in_channels=in_channels,
                 out_channels=out_channels,
-                kernel_size=(3, 3),
-                padding=1,
+                kernel_size=1,
             )
 
     def forward(self, x: Tensor, emb: Tensor) -> Tensor:
@@ -84,25 +92,70 @@ class NoiseEmbedding(Module):
 class DiffusionUnet(Module):
     def __init__(self, in_channels: int, out_channels: int):
         super().__init__()
+        emb_dim = 64
+        self.noise_embedding = NoiseEmbedding(d=emb_dim)
         self.input_conv = Conv2d(
             in_channels=in_channels, out_channels=64, kernel_size=3, padding=1
         )
-        self.enc_res_block_1 = ResBlock(in_channels=64, out_channels=128, emb_dim=20)
+        self.enc_res_block_1 = ResBlock(
+            in_channels=64, out_channels=128, emb_dim=emb_dim
+        )
         self.enc_downsample_1 = MaxPool2d(kernel_size=2)
-        self.enc_res_block_2 = ResBlock(in_channels=128, out_channels=256, emb_dim=20)
+        self.enc_res_block_2 = ResBlock(
+            in_channels=128, out_channels=256, emb_dim=emb_dim
+        )
         self.enc_downsample_2 = MaxPool2d(kernel_size=2)
-        self.noise_embedding = NoiseEmbedding(d=16)
+        self.enc_res_block_3 = ResBlock(
+            in_channels=256, out_channels=512, emb_dim=emb_dim
+        )
+        self.enc_downsample_3 = MaxPool2d(kernel_size=2)
+        self.bottleneck_res_block = ResBlock(
+            in_channels=512, out_channels=1024, emb_dim=emb_dim
+        )
+        self.dec_upsample_3 = ConvTranspose2d(
+            in_channels=1024, out_channels=512, kernel_size=2, stride=2
+        )
+        self.dec_res_block_3 = ResBlock(
+            in_channels=1024, out_channels=512, emb_dim=emb_dim
+        )
+        self.dec_upsample_2 = ConvTranspose2d(
+            in_channels=512, out_channels=256, kernel_size=2, stride=2
+        )
+        self.dec_res_block_2 = ResBlock(
+            in_channels=512, out_channels=256, emb_dim=emb_dim
+        )
+        self.dec_upsample_1 = ConvTranspose2d(
+            in_channels=256, out_channels=128, kernel_size=2, stride=2
+        )
+        self.dec_res_block_1 = ResBlock(
+            in_channels=256, out_channels=128, emb_dim=emb_dim
+        )
+        self.output_conv = Conv2d(
+            in_channels=128, out_channels=out_channels, kernel_size=3, padding=1
+        )
 
     def forward(self, x: Tensor, c_noise: Tensor) -> Tensor:
         # x: [B, 3, 32, 32], c_noise = [B]
-        x = self.input_conv(x)
-        # x: [B, 64, 32, 32]
         noise_emb = self.noise_embedding(c_noise=c_noise)
         # noise_emb: [B, d]
-        x = self.enc_res_block_1(x, noise_emb)
-        x = self.enc_downsample_1(x)
-        # x: [B, 128, 16, 16]
-        x = self.enc_res_block_2(x, noise_emb)
-        x = self.enc_downsample_2(x)
-        # x: [B, 256, 8, 8]
-        return ...
+        skip_32 = self.enc_res_block_1(self.input_conv(x), noise_emb)
+        # x: [B, 128, 32, 32]
+        skip_16 = self.enc_res_block_2(self.enc_downsample_1(skip_32), noise_emb)
+        # x: [B, 256, 16, 16]
+        skip_8 = self.enc_res_block_3(self.enc_downsample_2(skip_16), noise_emb)
+        # x: [B, 512, 8, 8]
+        x = self.bottleneck_res_block(self.enc_downsample_3(skip_8), noise_emb)
+        # x: [B, 1024, 4, 4]
+        x = self.dec_res_block_3(
+            torch.concat(tensors=(skip_8, self.dec_upsample_3(x)), dim=1), noise_emb
+        )
+        # x: [B, 512, 8, 8]
+        x = self.dec_res_block_2(
+            torch.concat(tensors=(skip_16, self.dec_upsample_2(x)), dim=1), noise_emb
+        )
+        # x: [B, 256, 16, 16]
+        x = self.dec_res_block_1(
+            torch.concat(tensors=(skip_32, self.dec_upsample_1(x)), dim=1), noise_emb
+        )
+        # x: [B, 128, 32, 32]
+        return self.output_conv(x)
