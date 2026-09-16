@@ -1,73 +1,18 @@
 from torch import Tensor
-from torch.nn import Module, Conv2d, MaxPool2d, ConvTranspose2d, GroupNorm, SiLU
+from torch.nn import Module, Conv2d, MaxPool2d, ConvTranspose2d
 from diffusion_from_scratch.utils import center_crop
 import torch
 
-# GroupNorm(num_channels=3, num_groups=8) ddpm paper
-
-# Our 32 × 32 models use four feature map resolutions (32 × 32 to 4 × 4)
-# diffusion time, t specified by adding Transformer siusional position embedding
-# to each res block
-# sine, cosine formulas here: https://arxiv.org/pdf/1706.03762
-
-# risidual network is just skip connection F(x) + x = H(x)
-# much easier to learn F(x) = x than the identity directly.
-# https://arxiv.org/pdf/1512.03385
-
-# self-attention blocks at the 16 × 16 resolution between the convolutional blocks
-
-
-class ResBlock(Module):
-    def __init__(self, in_channels: int, out_channels: int):
-        super().__init__()
-        self.norm = GroupNorm(num_channels=in_channels, num_groups=32)
-        self.act = SiLU()
-        self.conv_1 = Conv2d(
-            in_channels=in_channels,
-            out_channels=out_channels,
-            kernel_size=(3, 3),
-            padding=1,
-        )
-        self.conv_2 = Conv2d(
-            in_channels=out_channels,
-            out_channels=out_channels,
-            kernel_size=(3, 3),
-            padding=1,
-        )
-
-    def forward(self, x: Tensor, emb: Tensor) -> Tensor:
-        # x: [B, C, H, W]
-        # emb: [B, emb_dim]
-        h = self.conv_1(self.act(self.norm(x)))
-        h = h + emb
-        h = self.conv_2(self.act(self.norm(h)))
-        return h + x
-
-
-class NoiseEmbedding(Module):
-    def __init__(self, d: int):
-        super().__init__()
-        if d <= 0:
-            raise ValueError("d must be positive")
-        self.d = d
-        self.register_buffer(
-            name="denom",
-            tensor=torch.full(size=(self.d,), fill_value=10000).pow(
-                (torch.arange(start=0, end=self.d) // 2) * 2 / self.d
-            ),
-        )
-        self.register_buffer(name="idx", tensor=torch.arange(start=0, end=self.d))
-
-    def forward(self, t: Tensor) -> Tensor:
-        if t.ndim != 1:
-            raise ValueError("t can only have one dimension")
-        emb = t[:, None] / self.get_buffer("denom")
-        return torch.where(
-            self.get_buffer("idx")[None, :] % 2 == 0, emb.sin(), emb.cos()
-        )
-
 
 class Unet(Module):
+    """
+    Unet like it is described in
+    https://arxiv.org/pdf/1505.04597
+
+    In this state it's not usable for diffusion models as the resolution decreases
+    the whole time as we are using unpadded convolutions.
+    """
+
     def __init__(self, in_channels: int, out_channels: int):
         super().__init__()
         # U left side
