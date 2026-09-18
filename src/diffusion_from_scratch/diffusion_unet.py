@@ -1,3 +1,4 @@
+import torch
 from torch import Tensor
 from torch.nn import (
     Module,
@@ -10,20 +11,6 @@ from torch.nn import (
     Identity,
 )
 from diffusion_from_scratch.utils import center_crop
-import torch
-
-# GroupNorm(num_channels=3, num_groups=8) ddpm paper
-
-# Our 32 × 32 models use four feature map resolutions (32 × 32 to 4 × 4)
-# diffusion time, t specified by adding Transformer siusional position embedding
-# to each res block
-# sine, cosine formulas here: https://arxiv.org/pdf/1706.03762
-
-# risidual network is just skip connection F(x) + x = H(x)
-# much easier to learn F(x) = x than the identity directly.
-# https://arxiv.org/pdf/1512.03385
-
-# self-attention blocks at the 16 × 16 resolution between the convolutional blocks
 
 
 class ResBlock(Module):
@@ -90,9 +77,8 @@ class NoiseEmbedding(Module):
 
 
 class DiffusionUnet(Module):
-    def __init__(self, in_channels: int, out_channels: int):
+    def __init__(self, in_channels: int, out_channels: int, emb_dim: int = 64):
         super().__init__()
-        emb_dim = 64
         self.noise_embedding = NoiseEmbedding(d=emb_dim)
         self.input_conv = Conv2d(
             in_channels=in_channels, out_channels=64, kernel_size=3, padding=1

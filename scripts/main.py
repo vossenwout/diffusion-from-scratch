@@ -1,15 +1,80 @@
+from torch.utils.data import DataLoader
 import torch
-from diffusion_from_scratch.unet import Unet
+from torch import Tensor
+from torchvision import datasets, transforms
+from torchvision.utils import make_grid
+import matplotlib.pyplot as plt
+from diffusion_from_scratch.denoiser import Denoiser
 
-device = torch.device("cpu")
-if torch.mps.is_available():
-    torch.device("mps")
-    print("Using MPS")
+torch.random.manual_seed(7)
 
-unet = Unet(in_channels=1, out_channels=3).to(device)
 
-B, C, H, W = 8, 1, 572, 572
-dummy_input = torch.randn((B, C, H, W), device=device)
+def draw_images(images: Tensor):
+    images = (images * 0.5) + 0.5
+    grid = make_grid(images[:16], nrow=4)
+    plt.imshow(grid.permute(1, 2, 0).clamp(0, 1))
+    plt.axis("off")
+    plt.show()
 
-res = unet(dummy_input)
-print(res.shape)
+
+def print_stats(data_loader: DataLoader):
+    data_iterator = iter(data_loader)
+    sample_tuple: tuple[Tensor, Tensor] = next(data_iterator)
+    images, _ = sample_tuple
+    print(images.shape)
+
+    # 3 x 32 x 32
+    print(images.max())
+    print(images.min())
+    print(images.mean())
+    print(images.std())
+    images.min()
+
+
+#  Elucidating the Design Space of Diffusion-Based Generative Models
+P_mean = -1.2
+P_std = 1.2
+sigma_data = 0.5
+
+
+train_dataset = datasets.CIFAR10(
+    root="./data",
+    train=True,
+    download=True,
+    transform=transforms.Compose(
+        [
+            transforms.ToTensor(),
+            transforms.Normalize((0.5,) * 3, (0.5,) * 3),
+        ]
+    ),
+)
+
+data_loader = DataLoader(dataset=train_dataset, batch_size=8)
+
+
+def loss_w(sigma: Tensor, sigma_data: float = sigma_data) -> Tensor:
+    return (sigma**2 + sigma_data**2) / (sigma * sigma_data) ** 2
+
+
+def weighted_mse(loss_w: Tensor, y: Tensor, y_pred: Tensor) -> Tensor:
+    return (loss_w * ((y - y_pred) ** 2).sum(dim=(1, 2, 3))).mean()
+
+
+denoiser = Denoiser(in_channels=3, out_channels=3)
+for y, _ in data_loader:
+    y: Tensor
+    B, C, H, W = y.shape
+
+    # corrupt clean samples by sampling noise
+    sigma = (P_mean + P_std * torch.randn(B)).exp()
+    noise = sigma[:, None, None, None] * torch.randn_like(y)
+    x = y + noise
+
+    # predict clean y
+    y_pred = denoiser(x=x, sigma=sigma)
+    assert y_pred.shape == (B, C, H, W)
+    test = loss_w(sigma=sigma)
+
+    loss = weighted_mse(loss_w=loss_w(sigma=sigma), y=y, y_pred=y_pred)
+    print(loss)
+    break
