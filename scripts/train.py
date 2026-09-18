@@ -5,6 +5,7 @@ from torchvision import datasets, transforms
 from torchvision.utils import make_grid
 import matplotlib.pyplot as plt
 from diffusion_from_scratch.denoiser import Denoiser
+from torch.optim import Adam
 
 torch.random.manual_seed(7)
 
@@ -49,7 +50,7 @@ train_dataset = datasets.CIFAR10(
     ),
 )
 
-data_loader = DataLoader(dataset=train_dataset, batch_size=8)
+data_loader = DataLoader(dataset=train_dataset, batch_size=8, shuffle=True)
 
 
 def loss_w(sigma: Tensor, sigma_data: float = sigma_data) -> Tensor:
@@ -61,6 +62,8 @@ def weighted_mse(loss_w: Tensor, y: Tensor, y_pred: Tensor) -> Tensor:
 
 
 denoiser = Denoiser(in_channels=3, out_channels=3)
+optimizer = Adam(denoiser.parameters())
+
 for y, _ in data_loader:
     y: Tensor
     B, C, H, W = y.shape
@@ -73,8 +76,8 @@ for y, _ in data_loader:
     # predict clean y
     y_pred = denoiser(x=x, sigma=sigma)
     assert y_pred.shape == (B, C, H, W)
-    test = loss_w(sigma=sigma)
-
     loss = weighted_mse(loss_w=loss_w(sigma=sigma), y=y, y_pred=y_pred)
-    print(loss)
+    optimizer.zero_grad()
+    loss.backward()
+    optimizer.step()
     break
