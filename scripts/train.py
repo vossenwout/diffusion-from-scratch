@@ -10,6 +10,13 @@ from torch.optim import Adam
 torch.random.manual_seed(7)
 
 
+device = torch.device("cpu")
+if torch.cuda.is_available():
+    device = torch.device("cuda")
+elif torch.mps.is_available():
+    device = torch.device("mps")
+
+
 def draw_images(images: Tensor):
     images = (images * 0.5) + 0.5
     grid = make_grid(images[:16], nrow=4)
@@ -61,23 +68,27 @@ def weighted_mse(loss_w: Tensor, y: Tensor, y_pred: Tensor) -> Tensor:
     return (loss_w * ((y - y_pred) ** 2).sum(dim=(1, 2, 3))).mean()
 
 
-denoiser = Denoiser(in_channels=3, out_channels=3)
+denoiser = Denoiser(in_channels=3, out_channels=3).to(device)
 optimizer = Adam(denoiser.parameters())
+n_train_steps = 1000
 
-for y, _ in data_loader:
+for i, (y, _) in enumerate(data_loader):
     y: Tensor
     B, C, H, W = y.shape
+    y = y.to(device)
 
     # corrupt clean samples by sampling noise
-    sigma = (P_mean + P_std * torch.randn(B)).exp()
-    noise = sigma[:, None, None, None] * torch.randn_like(y)
+    sigma = (P_mean + P_std * torch.randn(B)).exp().to(device)
+    noise = sigma[:, None, None, None] * torch.randn_like(y).to(device)
     x = y + noise
 
     # predict clean y
     y_pred = denoiser(x=x, sigma=sigma)
     assert y_pred.shape == (B, C, H, W)
     loss = weighted_mse(loss_w=loss_w(sigma=sigma), y=y, y_pred=y_pred)
+    print(f"step {i + 1}: loss = {loss.item()}")
     optimizer.zero_grad()
     loss.backward()
     optimizer.step()
-    break
+    if i == (n_train_steps - 1):
+        break
