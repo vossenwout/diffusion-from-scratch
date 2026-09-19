@@ -10,7 +10,6 @@ from torch.nn import (
     Linear,
     Identity,
 )
-from diffusion_from_scratch.utils import center_crop
 
 
 class ResBlock(Module):

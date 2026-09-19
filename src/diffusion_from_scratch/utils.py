@@ -30,6 +30,36 @@ def draw_images(images: Tensor):
     plt.show()
 
 
+def draw_trajectory(
+    states: list[Tensor],
+    sigmas: list[float],
+    num_snapshots: int = 10,
+):
+    indices = (
+        torch.linspace(0, len(states) - 1, min(num_snapshots, len(states)))
+        .round()
+        .int()
+        .tolist()
+    )
+    selected_states = [states[i] for i in indices]
+    selected_sigmas = [sigmas[i] for i in indices]
+
+    fig, axes = plt.subplots(
+        1, len(selected_states), figsize=(2 * len(selected_states), 2.3)
+    )
+    axes = [axes] if len(selected_states) == 1 else axes
+
+    for axis, state, sigma in zip(axes, selected_states, selected_sigmas):
+        image = state[0].permute(1, 2, 0)
+        image = (image * 0.5 + 0.5).clamp(0, 1)
+        axis.imshow(image)
+        axis.set_title(f"σ={sigma:.3g}")
+        axis.axis("off")
+
+    plt.tight_layout()
+    plt.show()
+
+
 def print_stats(data_loader: DataLoader):
     data_iterator = iter(data_loader)
     sample_tuple: tuple[Tensor, Tensor] = next(data_iterator)
