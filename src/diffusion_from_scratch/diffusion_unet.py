@@ -75,6 +75,62 @@ class NoiseEmbedding(Module):
         )
 
 
+class SelfAttention(Module):
+    def __init__(self, num_channels: int, head_dim: int, num_heads: int):
+        super().__init__()
+        self.head_dim = head_dim
+        self.num_heads = num_heads
+        self.norm = GroupNorm(
+            num_channels=num_channels, num_groups=min(32, num_channels)
+        )
+        self.q_w = Linear(
+            in_features=num_channels, out_features=head_dim * num_heads, bias=False
+        )
+        self.k_w = Linear(
+            in_features=num_channels, out_features=head_dim * num_heads, bias=False
+        )
+        self.v_w = Linear(
+            in_features=num_channels, out_features=head_dim * num_heads, bias=False
+        )
+        self.o_w = Linear(
+            in_features=head_dim * num_heads, out_features=num_channels, bias=False
+        )
+
+    def forward(self, x: Tensor) -> Tensor:
+        # (B, C, H, W) -> (B, C, H, W)
+        B, C, H, W = x.shape
+        residual = x
+        x = self.norm(x)
+        x = x.reshape(B, C, H * W).transpose(1, 2)
+        # x: (B, H*W, C)
+        q, k, v = self.q_w(x), self.k_w(x), self.v_w(x)
+        # (B, H*W, D)
+        q, k, v = (
+            q.reshape(B, H * W, self.num_heads, self.head_dim),
+            k.reshape(B, H * W, self.num_heads, self.head_dim),
+            v.reshape(B, H * W, self.num_heads, self.head_dim),
+        )
+        # (B, H*W, n_heads, d)
+        q, k, v = (
+            q.transpose(1, 2),
+            k.transpose(1, 2),
+            v.transpose(1, 2),
+        )
+        # (B, n_heads, H*W, d)
+        attention = (q @ k.transpose(2, 3)) / self.head_dim**0.5
+        # (B, n_heads, H*W, H*W)
+        attention = attention.softmax(dim=-1)
+        attention = attention @ v
+        # (B, n_heads, H*W, d)
+        attention = attention.transpose(1, 2).reshape(
+            B, H * W, self.num_heads * self.head_dim
+        )
+        # (B, H*W, D)
+        attention = self.o_w(attention)
+        # (B, H*W, c)
+        return residual + attention.transpose(1, 2).reshape(B, C, H, W)
+
+
 class DiffusionUnet(Module):
     def __init__(self, in_channels: int, out_channels: int, emb_dim: int = 64):
         super().__init__()
