@@ -1,43 +1,17 @@
-from torch.utils.data import DataLoader
+from torch.utils.data import DataLoader, random_split
+from pathlib import Path
 import torch
 from torch import Tensor
 from torchvision import datasets, transforms
-from torchvision.utils import make_grid
-import matplotlib.pyplot as plt
 from diffusion_from_scratch.denoiser import Denoiser
 from torch.optim import Adam
+from diffusion_from_scratch.utils import plot_losses
+from datetime import datetime
+from diffusion_from_scratch.utils import fetch_device
 
 torch.random.manual_seed(7)
 
-
-device = torch.device("cpu")
-if torch.cuda.is_available():
-    device = torch.device("cuda")
-elif torch.mps.is_available():
-    device = torch.device("mps")
-
-
-def draw_images(images: Tensor):
-    images = (images * 0.5) + 0.5
-    grid = make_grid(images[:16], nrow=4)
-    plt.imshow(grid.permute(1, 2, 0).clamp(0, 1))
-    plt.axis("off")
-    plt.show()
-
-
-def print_stats(data_loader: DataLoader):
-    data_iterator = iter(data_loader)
-    sample_tuple: tuple[Tensor, Tensor] = next(data_iterator)
-    images, _ = sample_tuple
-    print(images.shape)
-
-    # 3 x 32 x 32
-    print(images.max())
-    print(images.min())
-    print(images.mean())
-    print(images.std())
-    images.min()
-
+device = fetch_device()
 
 #  Elucidating the Design Space of Diffusion-Based Generative Models
 P_mean = -1.2
@@ -45,7 +19,7 @@ P_std = 1.2
 sigma_data = 0.5
 
 
-train_dataset = datasets.CIFAR10(
+full_train_dataset = datasets.CIFAR10(
     root="./data",
     train=True,
     download=True,
@@ -57,7 +31,15 @@ train_dataset = datasets.CIFAR10(
     ),
 )
 
-data_loader = DataLoader(dataset=train_dataset, batch_size=8, shuffle=True)
+train_dataset, val_dataset = random_split(
+    full_train_dataset,
+    [49800, 200],
+    generator=torch.Generator().manual_seed(7),  # make split reproducable
+)
+
+batch_size = 8
+train_loader = DataLoader(dataset=train_dataset, batch_size=batch_size, shuffle=True)
+val_loader = DataLoader(val_dataset, batch_size=batch_size, shuffle=False)
 
 
 def loss_w(sigma: Tensor, sigma_data: float = sigma_data) -> Tensor:
@@ -70,25 +52,90 @@ def weighted_mse(loss_w: Tensor, y: Tensor, y_pred: Tensor) -> Tensor:
 
 denoiser = Denoiser(in_channels=3, out_channels=3).to(device)
 optimizer = Adam(denoiser.parameters())
-n_train_steps = 1000
+n_train_steps = 5000
+validation_steps = 500
+log_steps = 50
+best_val_loss = float("inf")
 
-for i, (y, _) in enumerate(data_loader):
-    y: Tensor
-    B, C, H, W = y.shape
-    y = y.to(device)
+run_id = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+run_dir = Path("model") / run_id
+run_dir.mkdir(parents=True, exist_ok=True)
 
-    # corrupt clean samples by sampling noise
-    sigma = (P_mean + P_std * torch.randn(B)).exp().to(device)
-    noise = sigma[:, None, None, None] * torch.randn_like(y).to(device)
-    x = y + noise
+losses = []
 
-    # predict clean y
-    y_pred = denoiser(x=x, sigma=sigma)
-    assert y_pred.shape == (B, C, H, W)
-    loss = weighted_mse(loss_w=loss_w(sigma=sigma), y=y, y_pred=y_pred)
-    print(f"step {i + 1}: loss = {loss.item()}")
-    optimizer.zero_grad()
-    loss.backward()
-    optimizer.step()
-    if i == (n_train_steps - 1):
-        break
+
+def validate(denoiser: Denoiser, val_loader: DataLoader, device: torch.device):
+    denoiser.eval()
+    total_loss = 0.0
+    total_samples = 0
+    with torch.no_grad():
+        for y, _ in val_loader:
+            B, _, _, _ = y.shape
+            y = y.to(device)
+
+            sigma = (P_mean + P_std * torch.randn(B, device=device)).exp()
+            noise = sigma[:, None, None, None] * torch.randn_like(y, device=device)
+            x = y + noise
+
+            y_pred = denoiser(x=x, sigma=sigma)
+            loss = weighted_mse(loss_w=loss_w(sigma=sigma), y=y, y_pred=y_pred)
+
+            total_loss += loss.item() * B
+            total_samples += B
+    denoiser.train()
+    return total_loss / total_samples
+
+
+epoch = 0
+total_steps = 0
+while total_steps < n_train_steps:  # we control this with steps
+    epoch += 1
+    print(f"Starting epoch: {epoch}")
+    for y, _ in train_loader:
+        total_steps += 1
+        step = total_steps
+
+        B, C, H, W = y.shape
+        y = y.to(device)
+
+        # corrupt clean samples by sampling noise
+        sigma = (P_mean + P_std * torch.randn(B, device=device)).exp()
+        noise = sigma[:, None, None, None] * torch.randn_like(y, device=device)
+        x = y + noise
+
+        # predict clean y
+        y_pred = denoiser(x=x, sigma=sigma)
+        assert y_pred.shape == (B, C, H, W)
+        loss = weighted_mse(loss_w=loss_w(sigma=sigma), y=y, y_pred=y_pred)
+
+        # optimize
+        optimizer.zero_grad()
+        loss.backward()
+        optimizer.step()
+
+        # training stats
+        losses.append(loss.item())
+
+        if step % log_steps == 0:
+            print(f"step: {step}: train loss = {loss:.4f}")
+        # checkpoints
+        if step % validation_steps == 0:
+            val_loss = validate(denoiser=denoiser, val_loader=val_loader, device=device)
+            print(f"step: {step}: validation loss = {val_loss:.4f}")
+            if val_loss < best_val_loss:
+                print(f"step: {step}: new best loss!")
+                best_val_loss = val_loss
+                torch.save(
+                    {
+                        "step": step,
+                        "model_state_dict": denoiser.state_dict(),
+                        "optimizer_state_dict": optimizer.state_dict(),
+                        "losses": losses,
+                        "best_val_loss": best_val_loss,
+                    },
+                    run_dir / "best.pt",
+                )
+        if step >= n_train_steps:
+            break
+
+plot_losses(losses=losses, run_dir=run_dir)

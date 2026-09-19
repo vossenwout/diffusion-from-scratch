@@ -9,3 +9,5 @@ wheels/
 # Virtual environments
 .venv
 data/
+model/
+.DS_Store
