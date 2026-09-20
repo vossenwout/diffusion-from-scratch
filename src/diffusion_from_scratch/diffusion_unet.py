@@ -145,6 +145,9 @@ class DiffusionUnet(Module):
         self.enc_res_block_2 = ResBlock(
             in_channels=128, out_channels=256, emb_dim=emb_dim
         )
+        self.enc_self_attention_1 = SelfAttention(
+            num_channels=256, head_dim=64, num_heads=4
+        )
         self.enc_downsample_2 = MaxPool2d(kernel_size=2)
         self.enc_res_block_3 = ResBlock(
             in_channels=256, out_channels=512, emb_dim=emb_dim
@@ -165,6 +168,9 @@ class DiffusionUnet(Module):
         self.dec_res_block_2 = ResBlock(
             in_channels=512, out_channels=256, emb_dim=emb_dim
         )
+        self.dec_self_attention_1 = SelfAttention(
+            num_channels=256, head_dim=64, num_heads=4
+        )
         self.dec_upsample_1 = ConvTranspose2d(
             in_channels=256, out_channels=128, kernel_size=2, stride=2
         )
@@ -181,7 +187,9 @@ class DiffusionUnet(Module):
         # noise_emb: [B, d]
         skip_32 = self.enc_res_block_1(self.input_conv(x), noise_emb)
         # x: [B, 128, 32, 32]
-        skip_16 = self.enc_res_block_2(self.enc_downsample_1(skip_32), noise_emb)
+        skip_16 = self.enc_self_attention_1(
+            self.enc_res_block_2(self.enc_downsample_1(skip_32), noise_emb)
+        )
         # x: [B, 256, 16, 16]
         skip_8 = self.enc_res_block_3(self.enc_downsample_2(skip_16), noise_emb)
         # x: [B, 512, 8, 8]
@@ -191,8 +199,11 @@ class DiffusionUnet(Module):
             torch.concat(tensors=(skip_8, self.dec_upsample_3(x)), dim=1), noise_emb
         )
         # x: [B, 512, 8, 8]
-        x = self.dec_res_block_2(
-            torch.concat(tensors=(skip_16, self.dec_upsample_2(x)), dim=1), noise_emb
+        x = self.dec_self_attention_1(
+            self.dec_res_block_2(
+                torch.concat(tensors=(skip_16, self.dec_upsample_2(x)), dim=1),
+                noise_emb,
+            )
         )
         # x: [B, 256, 16, 16]
         x = self.dec_res_block_1(
