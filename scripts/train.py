@@ -37,7 +37,7 @@ train_dataset, val_dataset = random_split(
     generator=torch.Generator().manual_seed(7),  # make split reproducable
 )
 
-batch_size = 8
+batch_size = 32
 train_loader = DataLoader(dataset=train_dataset, batch_size=batch_size, shuffle=True)
 val_loader = DataLoader(val_dataset, batch_size=batch_size, shuffle=False)
 
@@ -52,7 +52,7 @@ def weighted_mse(loss_w: Tensor, y: Tensor, y_pred: Tensor) -> Tensor:
 
 denoiser = Denoiser(in_channels=3, out_channels=3).to(device)
 optimizer = Adam(denoiser.parameters())
-n_train_steps = 5000
+n_train_steps = 20000
 validation_steps = 500
 log_steps = 50
 best_val_loss = float("inf")
@@ -61,7 +61,9 @@ run_id = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
 run_dir = Path("model") / run_id
 run_dir.mkdir(parents=True, exist_ok=True)
 
-losses = []
+train_losses = []
+val_losses = []
+val_steps = []
 
 
 def validate(denoiser: Denoiser, val_loader: DataLoader, device: torch.device):
@@ -114,13 +116,15 @@ while total_steps < n_train_steps:  # we control this with steps
         optimizer.step()
 
         # training stats
-        losses.append(loss.item())
+        train_losses.append(loss.item())
 
         if step % log_steps == 0:
             print(f"step: {step}: train loss = {loss:.4f}")
         # checkpoints
         if step % validation_steps == 0:
             val_loss = validate(denoiser=denoiser, val_loader=val_loader, device=device)
+            val_steps.append(step)
+            val_losses.append(val_loss)
             print(f"step: {step}: validation loss = {val_loss:.4f}")
             if val_loss < best_val_loss:
                 print(f"step: {step}: new best loss!")
@@ -130,7 +134,9 @@ while total_steps < n_train_steps:  # we control this with steps
                         "step": step,
                         "model_state_dict": denoiser.state_dict(),
                         "optimizer_state_dict": optimizer.state_dict(),
-                        "losses": losses,
+                        "train_losses": train_losses,
+                        "val_losses": val_losses,
+                        "val_steps": val_steps,
                         "best_val_loss": best_val_loss,
                     },
                     run_dir / "best.pt",
@@ -138,4 +144,9 @@ while total_steps < n_train_steps:  # we control this with steps
         if step >= n_train_steps:
             break
 
-plot_losses(losses=losses, run_dir=run_dir)
+plot_losses(
+    train_losses=train_losses,
+    val_losses=val_losses,
+    val_steps=val_steps,
+    run_dir=run_dir,
+)

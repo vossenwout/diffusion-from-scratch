@@ -74,17 +74,24 @@ def print_stats(data_loader: DataLoader):
     images.min()
 
 
-def plot_losses(losses: list[float], run_dir: Path):
-    window = min(50, len(losses))
+def plot_losses(
+    train_losses: list[float],
+    val_losses: list[float],
+    val_steps: list[int],
+    run_dir: Path,
+):
+    window = min(50, len(train_losses))
     smoothed = [
-        sum(losses[max(0, j - window + 1) : j + 1])
-        / len(losses[max(0, j - window + 1) : j + 1])
-        for j in range(len(losses))
+        sum(train_losses[max(0, j - window + 1) : j + 1])
+        / len(train_losses[max(0, j - window + 1) : j + 1])
+        for j in range(len(train_losses))
     ]
+    train_steps = range(1, len(train_losses) + 1)
 
     plt.figure()
-    plt.plot(losses, alpha=0.25, label="Raw loss")
-    plt.plot(smoothed, label=f"{window}-step moving average")
+    plt.plot(train_steps, train_losses, alpha=0.25, label="Training loss")
+    plt.plot(train_steps, smoothed, label=f"{window}-step moving average")
+    plt.plot(val_steps, val_losses, marker="o", label="Validation loss")
     plt.yscale("log")
     plt.xlabel("Training step")
     plt.ylabel("Weighted MSE")
