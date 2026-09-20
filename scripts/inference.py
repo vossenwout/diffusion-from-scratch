@@ -8,7 +8,7 @@ from diffusion_from_scratch.sampler import (
     edm_stochastic_sampler,
 )
 
-MODEL_PATH = "model/2026-09-20_11-34-03/best.pt"
+MODEL_PATH = "model/2026-09-20_12-04-48/best.pt"
 device = fetch_device()
 model_checkpoint = torch.load(MODEL_PATH, map_location=device, weights_only=False)
 
@@ -27,7 +27,7 @@ S_tmin = 0.05
 S_churn = 0
 
 # total sample steps
-N = 10
+N = 50
 
 edm_time_steps = [
     edm_time_step(i=i, sigma_max=sigma_max, sigma_min=sigma_min, rho=rho, N=N)

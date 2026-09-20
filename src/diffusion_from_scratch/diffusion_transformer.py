@@ -4,6 +4,8 @@ from torch.nn import MaxPool2d, ConvTranspose2d, Linear, Module
 
 
 class Tokenizer(Module):
+    """ViT tokenizer"""
+
     def __init__(self, num_channels: int, patch_res: int, d_model: int):
         super().__init__()
         self.num_channels = num_channels
