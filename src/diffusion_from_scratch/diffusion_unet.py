@@ -139,7 +139,7 @@ class DiffusionUnet(Module):
         )
         self.enc_norm_1 = GroupNorm(num_channels=256, num_groups=32)
         self.enc_self_attention_1 = SelfAttention(
-            model_dim=256, head_dim=head_dim, num_heads=num_heads
+            embed_dim=256, head_dim=head_dim, num_heads=num_heads
         )
         self.enc_downsample_2 = MaxPool2d(kernel_size=2)
         self.enc_res_stage_3 = ResStage(
@@ -175,7 +175,7 @@ class DiffusionUnet(Module):
         )
         self.dec_norm_1 = GroupNorm(num_channels=256, num_groups=32)
         self.dec_self_attention_1 = SelfAttention(
-            model_dim=256, head_dim=head_dim, num_heads=num_heads
+            embed_dim=256, head_dim=head_dim, num_heads=num_heads
         )
         self.dec_upsample_1 = ConvTranspose2d(
             in_channels=256, out_channels=128, kernel_size=2, stride=2
@@ -218,7 +218,7 @@ class DiffusionUnet(Module):
         x = x + self.dec_self_attention_1(
             self.dec_norm_1(x)
             .reshape(B, C, H * W)
-            .transpose(1, 2)  # treat channels as model_dim
+            .transpose(1, 2)  # treat channels as embed_dim
         ).transpose(1, 2).reshape(B, C, H, W)
         # x: [B, 256, 16, 16]
         x = self.dec_res_stage_1(
