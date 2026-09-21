@@ -1,4 +1,3 @@
-import torch
 from torch import Tensor
 from torch.nn import (
     Linear,
@@ -11,6 +10,7 @@ from torch.nn import (
     Identity,
 )
 from diffusion_from_scratch.diffusion_unet import NoiseEmbedding
+from diffusion_from_scratch.attention import SelfAttention
 
 
 class ViTTokenizer(Module):
@@ -57,28 +57,55 @@ class AdaLNZero(Module):
         init.zeros_(self.mlp[2].weight)  # ty:ignore[invalid-argument-type]
         init.zeros_(self.mlp[2].bias)  # ty:ignore[invalid-argument-type]
 
-    def forward(self, x: Tensor, c: Tensor) -> tuple[Tensor, Tensor, Tensor]:
-        B, D = c.shape
-        c_proj = self.mlp(c).reshape(B, 1, 2, D)
+    def forward(self, x: Tensor, cond: Tensor) -> tuple[Tensor, Tensor, Tensor]:
+        B, D = cond.shape
+        c_proj = self.mlp(cond).reshape(B, 1, 2, D)
         gamma, beta = c_proj[:, :, 0, :], c_proj[:, :, 1, :]
         return (1 + gamma) * self.layer_norm(x) + beta
+
+
+class FeedForward(Module):
+    def __init__(self, hidden_dim: int):
+        self.up_proj = Linear(in_features=hidden_dim, out_features=hidden_dim * 4)
+        self.act = SiLU()
+        self.down_proj = Linear(in_features=hidden_dim * 4, out_features=hidden_dim)
+
+    def forward(self, x: Tensor) -> Tensor:
+        return self.down_proj(self.act(self.up_proj(x)))
 
 
 class DiTBlock(Module):
     """DiT block with adaLN-Zero"""
 
-    def __init__(self, noise_emb_dim: int, hidden_dim: int):
+    def __init__(self, noise_emb_dim: int, hidden_dim: int, num_heads: int):
         self.adaln_zero_pre_attn = AdaLNZero(
-            noise_emb_dim=noise_emb_dim, hidden_dim=hideen_dim, layer_norm=True
+            noise_emb_dim=noise_emb_dim, hidden_dim=hidden_dim, layer_norm=True
+        )
+        self.attention = SelfAttention(
+            embed_dim=hidden_dim, head_dim=hidden_dim // num_heads, num_heads=num_heads
+        )
+        self.adaln_zero_post_attn = AdaLNZero(
+            noise_emb_dim=noise_emb_dim, hidden_dim=hidden_dim, layer_norm=False
+        )
+        self.adaln_zero_pre_ffn = AdaLNZero(
+            noise_emb_dim=noise_emb_dim, hidden_dim=hidden_dim, layer_norm=True
+        )
+        self.ffn = FeedForward(hidden_dim=hidden_dim)
+        self.adaln_zero_post_ffn = AdaLNZero(
+            noise_emb_dim=noise_emb_dim, hidden_dim=hidden_dim, layer_norm=False
         )
 
-        # self.ada_ln_zero_attention = AdaLNZero(n_tokens=
-
     def forward(self, x: Tensor, cond: Tensor) -> Tensor:
-
-        x = self.layer_norm(x)
-
-        pass
+        res_x = x
+        x = self.adaln_zero_pre_attn(x, cond)
+        x = self.attention(x)
+        x = self.adaln_zero_post_attn(x, cond)
+        x = res_x + x
+        res_x = x
+        x = self.adaln_zero_pre_ffn(x, cond)
+        x = self.ffn(x)
+        x = self.adaln_zero_post_ffn(x, cond)
+        return res_x + x
 
 
 class DiffusionTransformer(Module):
@@ -89,17 +116,46 @@ class DiffusionTransformer(Module):
         patch_res: int,
         hidden_dim: int,
         num_layers: int,
+        num_heads: int,
     ):
         super().__init__()
+        self.patch_res = patch_res
         self.noise_embedding = NoiseEmbedding(emb_dim=noise_emb_dim)
         self.tokenizer = ViTTokenizer(
             num_channels=num_channels, patch_res=patch_res, hidden_dim=hidden_dim
         )
-        self.dit_blocks = ModuleList([])
+        self.dit_blocks = ModuleList(
+            [
+                DiTBlock(
+                    noise_emb_dim=noise_emb_dim,
+                    hidden_dim=hidden_dim,
+                    num_heads=num_heads,
+                )
+                for _ in range(num_layers)
+            ]
+        )
+        self.layer_norm = LayerNorm(normalized_shape=hidden_dim)
+        self.output = Linear(
+            in_features=hidden_dim, out_features=patch_res**2 * num_channels
+        )
 
     def forward(self, x: Tensor, c_noise: Tensor) -> Tensor:
         # x: (B, C, H, W) ; sigma: (B)
+        B, C, H, W = x.shape
         noise_emb = self.noise_embedding(c_noise=c_noise)
         # (B, emb_dim)
         x = self.tokenizer(x)
         # (B, N, hidden_dim)
+        for dit_block in self.dit_blocks:
+            x = dit_block(x)
+
+        # (B, N, hidden_dim)
+        x = self.output(x)
+        # (B, (H*W)/P^2 = N, P^2*c)
+        x = x.reshape(B, (H * W) / self.patch_res**2, C, self.patch_res**2)
+        # (B, N, C, P^2)
+        x = x.tranpose(2, 3)
+        # (B, N, P^2, C)
+        x = x.reshape(B, H * W, C)
+        # (B, H*W, C)
+        return x.reshape(B, H, W, C)
