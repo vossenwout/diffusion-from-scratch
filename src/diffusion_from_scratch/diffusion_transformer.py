@@ -1,52 +1,24 @@
 import torch
 from torch import Tensor
 from torch.nn import (
-    MaxPool2d,
-    ConvTranspose2d,
     Linear,
     Module,
     ModuleList,
     LayerNorm,
     Sequential,
     SiLU,
+    init,
+    Identity,
 )
-
-
-class NoiseEmbedding(Module):
-    def __init__(self, emb_dim: int):
-        super().__init__()
-        if emb_dim <= 0:
-            raise ValueError("d must be positive")
-        self.emb_dim = emb_dim
-        self.register_buffer(
-            name="denom",
-            tensor=torch.full(size=(self.emb_dim,), fill_value=10000).pow(
-                (torch.arange(start=0, end=self.emb_dim) // 2) * 2 / self.emb_dim
-            ),
-        )
-        self.register_buffer(name="idx", tensor=torch.arange(start=0, end=self.emb_dim))
-        self.mlp = Sequential(
-            Linear(in_features=emb_dim, out_features=emb_dim * 2),
-            SiLU(),
-            Linear(in_features=emb_dim * 2, out_features=emb_dim),
-        )
-
-    def forward(self, c_noise: Tensor) -> Tensor:
-        if c_noise.ndim != 1:
-            raise ValueError("c_noise can only have one dimension")
-        sin_emb = c_noise[:, None] / self.get_buffer("denom")
-        sin_emb = torch.where(
-            self.get_buffer("idx")[None, :] % 2 == 0, sin_emb.sin(), sin_emb.cos()
-        )
-        return self.mlp(sin_emb)
+from diffusion_from_scratch.diffusion_unet import NoiseEmbedding
 
 
 class ViTTokenizer(Module):
-    def __init__(self, num_channels: int, patch_res: int, d_model: int):
+    def __init__(self, num_channels: int, patch_res: int, hidden_dim: int):
         super().__init__()
         self.num_channels = num_channels
         self.patch_res = patch_res
-        self.linear = Linear(patch_res**2 * num_channels, d_model)
+        self.linear = Linear(patch_res**2 * num_channels, hidden_dim)
 
     def forward(self, x: Tensor) -> Tensor:
         B, C, H, W = x.shape
@@ -70,29 +42,40 @@ class ViTTokenizer(Module):
 
 
 class AdaLNZero(Module):
-    def __init__(self, n_tokens: int, d_model: int):
-        self.n_tokens = n_tokens
-        self.d_model = d_model
-        self.mlp = Sequential(
-            Linear(in_features=n_tokens, out_features=d_model),
-            SiLU(),
-            Linear(in_features=d_model, out_features=3 * d_model),
+    def __init__(self, noise_emb_dim: int, hidden_dim: int, layer_norm: bool):
+        self.layer_norm = (
+            LayerNorm(normalized_shape=hidden_dim) if layer_norm else Identity()
         )
+        self.mlp = Sequential(
+            Linear(in_features=noise_emb_dim, out_features=noise_emb_dim),
+            SiLU(),
+            Linear(
+                in_features=noise_emb_dim,
+                out_features=2 * hidden_dim if layer_norm else hidden_dim,
+            ),
+        )
+        init.zeros_(self.mlp[2].weight)  # ty:ignore[invalid-argument-type]
+        init.zeros_(self.mlp[2].bias)  # ty:ignore[invalid-argument-type]
 
-    def forward(self, x: Tensor) -> tuple[Tensor, Tensor, Tensor]:
-        B, N, D = x.shape
-        x = self.mlp(x)
-        x = x.reshape(B, N, 3, D)
-        return x[:, :, 0, :], x[:, :, 1, :], x[:, :, 2, :]
+    def forward(self, x: Tensor, c: Tensor) -> tuple[Tensor, Tensor, Tensor]:
+        B, D = c.shape
+        c_proj = self.mlp(c).reshape(B, 1, 2, D)
+        gamma, beta = c_proj[:, :, 0, :], c_proj[:, :, 1, :]
+        return (1 + gamma) * self.layer_norm(x) + beta
 
 
 class DiTBlock(Module):
     """DiT block with adaLN-Zero"""
 
-    def __init__(self, d_model: int):
-        self.layer_norm = LayerNorm(normalized_shape=d_model)
+    def __init__(self, noise_emb_dim: int, hidden_dim: int):
+        self.adaln_zero_pre_attn = AdaLNZero(
+            noise_emb_dim=noise_emb_dim, hidden_dim=hideen_dim, layer_norm=True
+        )
+
+        # self.ada_ln_zero_attention = AdaLNZero(n_tokens=
 
     def forward(self, x: Tensor, cond: Tensor) -> Tensor:
+
         x = self.layer_norm(x)
 
         pass
@@ -101,22 +84,22 @@ class DiTBlock(Module):
 class DiffusionTransformer(Module):
     def __init__(
         self,
-        emb_dim: int,
+        noise_emb_dim: int,
         num_channels: int,
         patch_res: int,
-        d_model: int,
+        hidden_dim: int,
         num_layers: int,
     ):
         super().__init__()
-        self.noise_embedding = NoiseEmbedding(emb_dim)
+        self.noise_embedding = NoiseEmbedding(emb_dim=noise_emb_dim)
         self.tokenizer = ViTTokenizer(
-            num_channels=num_channels, patch_res=patch_res, d_model=d_model
+            num_channels=num_channels, patch_res=patch_res, hidden_dim=hidden_dim
         )
         self.dit_blocks = ModuleList([])
 
-    def forward(self, x: Tensor, sigma: Tensor) -> Tensor:
+    def forward(self, x: Tensor, c_noise: Tensor) -> Tensor:
         # x: (B, C, H, W) ; sigma: (B)
-        noise_emb = self.noise_embedding(sigma)
+        noise_emb = self.noise_embedding(c_noise=c_noise)
         # (B, emb_dim)
         x = self.tokenizer(x)
-        # (B, N, d_model)
+        # (B, N, hidden_dim)
