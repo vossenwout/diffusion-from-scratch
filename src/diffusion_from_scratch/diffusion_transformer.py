@@ -42,7 +42,18 @@ class ViTTokenizer(Module):
         return self.linear(x)
 
 
-class AdaLNZero(Module):
+class FeedForward(Module):
+    def __init__(self, hidden_dim: int):
+        super().__init__()
+        self.up_proj = Linear(in_features=hidden_dim, out_features=hidden_dim * 4)
+        self.act = SiLU()
+        self.down_proj = Linear(in_features=hidden_dim * 4, out_features=hidden_dim)
+
+    def forward(self, x: Tensor) -> Tensor:
+        return self.down_proj(self.act(self.up_proj(x)))
+
+
+class AdaLNZeroOld(Module):
     def __init__(self, noise_emb_dim: int, hidden_dim: int, layer_norm: bool):
         super().__init__()
         self.hidden_dim = hidden_dim
@@ -73,50 +84,45 @@ class AdaLNZero(Module):
             return alpha * x
 
 
-class FeedForward(Module):
+class AdaLNZero(Module):
     def __init__(self, hidden_dim: int):
         super().__init__()
-        self.up_proj = Linear(in_features=hidden_dim, out_features=hidden_dim * 4)
+        self.linear = Linear(in_features=hidden_dim, out_features=6 * hidden_dim)
+        init.zeros_(self.linear.weight)
+        init.zeros_(self.linear.bias)
         self.act = SiLU()
-        self.down_proj = Linear(in_features=hidden_dim * 4, out_features=hidden_dim)
 
-    def forward(self, x: Tensor) -> Tensor:
-        return self.down_proj(self.act(self.up_proj(x)))
+    def forward(
+        self, cond: Tensor
+    ) -> tuple[Tensor, Tensor, Tensor, Tensor, Tensor, Tensor]:
+        B, D = cond.shape
+        x = self.linear(self.act(cond)).reshape(B, 6, D)
+        return x[:, 0, :], x[:, 1, :], x[:, 2, :], x[:, 3, :], x[:, 4, :], x[:, 5, :]
 
 
 class DiTBlock(Module):
     """DiT block with adaLN-Zero"""
 
-    def __init__(self, noise_emb_dim: int, hidden_dim: int, num_heads: int):
+    def __init__(self, hidden_dim: int, num_heads: int):
         super().__init__()
-        self.adaln_zero_pre_attn = AdaLNZero(
-            noise_emb_dim=noise_emb_dim, hidden_dim=hidden_dim, layer_norm=True
-        )
+        self.ada_ln = AdaLNZero(hidden_dim=hidden_dim)
+        self.norm = LayerNorm(
+            normalized_shape=hidden_dim, elementwise_affine=False
+        )  # scale, shift supplied by AdaLNZero instead
         self.attention = SelfAttention(
             embed_dim=hidden_dim, head_dim=hidden_dim // num_heads, num_heads=num_heads
         )
-        self.adaln_zero_post_attn = AdaLNZero(
-            noise_emb_dim=noise_emb_dim, hidden_dim=hidden_dim, layer_norm=False
-        )
-        self.adaln_zero_pre_ffn = AdaLNZero(
-            noise_emb_dim=noise_emb_dim, hidden_dim=hidden_dim, layer_norm=True
-        )
         self.ffn = FeedForward(hidden_dim=hidden_dim)
-        self.adaln_zero_post_ffn = AdaLNZero(
-            noise_emb_dim=noise_emb_dim, hidden_dim=hidden_dim, layer_norm=False
-        )
 
     def forward(self, x: Tensor, cond: Tensor) -> Tensor:
-        res_x = x
-        x = self.adaln_zero_pre_attn(x, cond)
-        x = self.attention(x)
-        x = self.adaln_zero_post_attn(x, cond)
-        x = res_x + x
-        res_x = x
-        x = self.adaln_zero_pre_ffn(x, cond)
-        x = self.ffn(x)
-        x = self.adaln_zero_post_ffn(x, cond)
-        return res_x + x
+        # x: (B, N, hidden_dim); cond: (B, hidden_dim)
+        shift_attn, scale_attn, gate_attn, shift_ffn, scale_ffn, gate_ffn = self.ada_ln(
+            cond
+        )
+        x = x + (
+            self.attention((1 + scale_attn) * self.norm(x) + shift_attn) * gate_attn
+        )
+        return x + (self.ffn((1 + scale_ffn) * self.norm(x) + shift_ffn) * gate_ffn)
 
 
 class DiffusionTransformer(Module):
@@ -138,7 +144,6 @@ class DiffusionTransformer(Module):
         self.dit_blocks = ModuleList(
             [
                 DiTBlock(
-                    noise_emb_dim=hidden_dim,
                     hidden_dim=hidden_dim,
                     num_heads=num_heads,
                 )
@@ -154,7 +159,7 @@ class DiffusionTransformer(Module):
         # x: (B, C, H, W) ; sigma: (B)
         B, C, H, W = x.shape
         noise_emb = self.noise_embedding(c_noise=c_noise)
-        # (B, emb_dim)
+        # (B, hidden_dim)
         x = self.tokenizer(x)
         # (B, N, hidden_dim)
         x = x + self.pos_encoding(torch.arange(x.size(1), device=x.device))
