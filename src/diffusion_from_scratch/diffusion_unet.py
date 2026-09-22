@@ -9,11 +9,11 @@ from torch.nn import (
     SiLU,
     Linear,
     Identity,
-    Sequential,
     ModuleList,
 )
 
 from diffusion_from_scratch.attention import SelfAttention
+from diffusion_from_scratch.embedding import NoiseEmbedding
 
 
 class ResBlock(Module):
@@ -78,35 +78,6 @@ class ResStage(Module):
         for res_block in self.res_stage:
             x = res_block(x=x, noise_emb=noise_emb)
         return x
-
-
-class NoiseEmbedding(Module):
-    def __init__(self, emb_dim: int):
-        super().__init__()
-        if emb_dim <= 0:
-            raise ValueError("d must be positive")
-        self.emb_dim = emb_dim
-        self.register_buffer(
-            name="denom",
-            tensor=torch.full(size=(self.emb_dim,), fill_value=10000).pow(
-                (torch.arange(start=0, end=self.emb_dim) // 2) * 2 / self.emb_dim
-            ),
-        )
-        self.register_buffer(name="idx", tensor=torch.arange(start=0, end=self.emb_dim))
-        self.mlp = Sequential(
-            Linear(in_features=emb_dim, out_features=emb_dim * 2),
-            SiLU(),
-            Linear(in_features=emb_dim * 2, out_features=emb_dim),
-        )
-
-    def forward(self, c_noise: Tensor) -> Tensor:
-        if c_noise.ndim != 1:
-            raise ValueError("c_noise can only have one dimension")
-        sin_emb = c_noise[:, None] / self.get_buffer("denom")
-        sin_emb = torch.where(
-            self.get_buffer("idx")[None, :] % 2 == 0, sin_emb.sin(), sin_emb.cos()
-        )
-        return self.mlp(sin_emb)
 
 
 class DiffusionUnet(Module):

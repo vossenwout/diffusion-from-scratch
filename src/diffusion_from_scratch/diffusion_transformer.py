@@ -149,36 +149,6 @@ class DiffusionTransformer(Module):
             in_features=hidden_dim, out_features=patch_res**2 * num_channels
         )
 
-    def forward_2(self, x: Tensor, c_noise: Tensor) -> Tensor:
-        # x: (B, C, H, W) ; sigma: (B)
-        B, C, H, W = x.shape
-        noise_emb = self.noise_embedding(c_noise=c_noise)
-        # (B, emb_dim)
-        x = self.tokenizer(x)
-        # (B, N, hidden_dim)
-        for dit_block in self.dit_blocks:
-            x = dit_block(x, noise_emb)
-
-        # (B, N, hidden_dim)
-        x = self.output(x)
-        # (B, (H*W)/P^2 = N, P^2*c)
-        x = x.reshape(B, (H * W) // self.patch_res**2, C, self.patch_res**2)
-        # (B, N, C, P^2)
-        x = x.permute(0, 2, 1, 3)
-        # (B, C, N, P^2)
-        x = x.reshape(
-            B,
-            C,
-            H // self.patch_res,
-            W // self.patch_res,
-            self.patch_res,
-            self.patch_res,
-        )
-        # (B, C, H/P, W/P, P, P)
-        x = x.permute(0, 1, 2, 4, 3, 5)
-        # (B, C, H/P, P, W/P, P)
-        return x.reshape(B, C, H, W)
-
     def forward(self, x: Tensor, c_noise: Tensor) -> Tensor:
         # x: (B, C, H, W) ; sigma: (B)
         B, C, H, W = x.shape
