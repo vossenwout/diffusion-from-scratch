@@ -126,12 +126,11 @@ class DiffusionTransformer(Module):
         hidden_dim: int = 1024,
         num_layers: int = 8,
         patch_res: int = 2,
-        noise_emb_dim: int = 64,
         num_heads: int = 4,
     ):
         super().__init__()
         self.patch_res = patch_res
-        self.noise_embedding = NoiseEmbedding(emb_dim=noise_emb_dim)
+        self.noise_embedding = NoiseEmbedding(emb_dim=hidden_dim)
         self.pos_encoding = SinPosEncoding(emb_dim=hidden_dim)
         self.tokenizer = ViTTokenizer(
             num_channels=num_channels, patch_res=patch_res, hidden_dim=hidden_dim
@@ -139,7 +138,7 @@ class DiffusionTransformer(Module):
         self.dit_blocks = ModuleList(
             [
                 DiTBlock(
-                    noise_emb_dim=noise_emb_dim,
+                    noise_emb_dim=hidden_dim,
                     hidden_dim=hidden_dim,
                     num_heads=num_heads,
                 )
