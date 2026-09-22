@@ -1,3 +1,4 @@
+import torch
 from torch import Tensor
 from torch.nn import (
     Linear,
@@ -9,7 +10,7 @@ from torch.nn import (
     init,
     Identity,
 )
-from diffusion_from_scratch.diffusion_unet import NoiseEmbedding
+from diffusion_from_scratch.embedding import NoiseEmbedding, SinPosEncoding
 from diffusion_from_scratch.attention import SelfAttention
 
 
@@ -131,6 +132,7 @@ class DiffusionTransformer(Module):
         super().__init__()
         self.patch_res = patch_res
         self.noise_embedding = NoiseEmbedding(emb_dim=noise_emb_dim)
+        self.pos_encoding = SinPosEncoding(emb_dim=hidden_dim)
         self.tokenizer = ViTTokenizer(
             num_channels=num_channels, patch_res=patch_res, hidden_dim=hidden_dim
         )
@@ -155,6 +157,8 @@ class DiffusionTransformer(Module):
         noise_emb = self.noise_embedding(c_noise=c_noise)
         # (B, emb_dim)
         x = self.tokenizer(x)
+        # (B, N, hidden_dim)
+        x = x + self.pos_encoding(torch.arange(x.size(1), device=x.device))
         # (B, N, hidden_dim)
         for dit_block in self.dit_blocks:
             x = dit_block(x, noise_emb)
