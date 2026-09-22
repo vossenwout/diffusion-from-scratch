@@ -5,10 +5,8 @@ from torch.nn import (
     Module,
     ModuleList,
     LayerNorm,
-    Sequential,
     SiLU,
     init,
-    Identity,
 )
 from diffusion_from_scratch.embedding import NoiseEmbedding, SinPosEncoding
 from diffusion_from_scratch.attention import SelfAttention
@@ -53,37 +51,6 @@ class FeedForward(Module):
         return self.down_proj(self.act(self.up_proj(x)))
 
 
-class AdaLNZeroOld(Module):
-    def __init__(self, noise_emb_dim: int, hidden_dim: int, layer_norm: bool):
-        super().__init__()
-        self.hidden_dim = hidden_dim
-        self.use_layer_norm = layer_norm
-        self.layer_norm = (
-            LayerNorm(normalized_shape=hidden_dim) if layer_norm else Identity()
-        )
-        self.mlp = Sequential(
-            Linear(in_features=noise_emb_dim, out_features=noise_emb_dim),
-            SiLU(),
-            Linear(
-                in_features=noise_emb_dim,
-                out_features=2 * hidden_dim if layer_norm else hidden_dim,
-            ),
-        )
-        init.zeros_(self.mlp[2].weight)  # ty:ignore[invalid-argument-type]
-        init.zeros_(self.mlp[2].bias)  # ty:ignore[invalid-argument-type]
-
-    def forward(self, x: Tensor, cond: Tensor) -> Tensor:
-        B, _ = cond.shape
-        if self.use_layer_norm:
-            c_proj = self.mlp(cond).reshape(B, 1, 2, self.hidden_dim)
-            gamma, beta = c_proj[:, :, 0, :], c_proj[:, :, 1, :]
-            return (1 + gamma) * self.layer_norm(x) + beta
-        else:
-            c_proj = self.mlp(cond).reshape(B, 1, 1, self.hidden_dim)
-            alpha = c_proj[:, :, 0, :]
-            return alpha * x
-
-
 class AdaLNZero(Module):
     def __init__(self, hidden_dim: int):
         super().__init__()
@@ -120,9 +87,38 @@ class DiTBlock(Module):
             cond
         )
         x = x + (
-            self.attention((1 + scale_attn) * self.norm(x) + shift_attn) * gate_attn
+            self.attention(
+                (1 + scale_attn[:, None, :]) * self.norm(x) + shift_attn[:, None, :]
+            )
+            * gate_attn[:, None, :]
         )
-        return x + (self.ffn((1 + scale_ffn) * self.norm(x) + shift_ffn) * gate_ffn)
+        return x + (
+            self.ffn((1 + scale_ffn[:, None, :]) * self.norm(x) + shift_ffn[:, None, :])
+            * gate_ffn[:, None, :]
+        )
+
+
+class OutputLayer(Module):
+    def __init__(self, hidden_dim: int, num_channels: int, patch_res: int):
+        super().__init__()
+        self.adaln_proj = Linear(in_features=hidden_dim, out_features=2 * hidden_dim)
+        self.act = SiLU()
+        self.norm = LayerNorm(normalized_shape=hidden_dim, elementwise_affine=False)
+        self.patch_proj = Linear(
+            in_features=hidden_dim, out_features=patch_res**2 * num_channels
+        )
+        init.zeros_(self.adaln_proj.weight)
+        init.zeros_(self.adaln_proj.bias)
+        init.zeros_(self.patch_proj.weight)
+        init.zeros_(self.patch_proj.bias)
+
+    def forward(self, x: Tensor, cond: Tensor) -> Tensor:
+        B, D = cond.shape
+        adaln_proj_cond = self.adaln_proj(self.act(cond)).reshape(B, 2, D)
+        shift_output, scale_output = adaln_proj_cond[:, 0, :], adaln_proj_cond[:, 1, :]
+        return self.patch_proj(
+            (1 + scale_output[:, None, :]) * self.norm(x) + shift_output[:, None, :]
+        )
 
 
 class DiffusionTransformer(Module):
@@ -150,9 +146,8 @@ class DiffusionTransformer(Module):
                 for _ in range(num_layers)
             ]
         )
-        self.layer_norm = LayerNorm(normalized_shape=hidden_dim)
-        self.output = Linear(
-            in_features=hidden_dim, out_features=patch_res**2 * num_channels
+        self.output_layer = OutputLayer(
+            hidden_dim=hidden_dim, num_channels=num_channels, patch_res=patch_res
         )
 
     def forward(self, x: Tensor, c_noise: Tensor) -> Tensor:
@@ -168,7 +163,7 @@ class DiffusionTransformer(Module):
             x = dit_block(x, noise_emb)
 
         # (B, N, hidden_dim)
-        x = self.output(x)
+        x = self.output_layer(x, noise_emb)
         # (B, N, P^2*C)
         x = x.reshape(
             B,
