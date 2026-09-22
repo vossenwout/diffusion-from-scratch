@@ -8,6 +8,7 @@ from torch.optim import Adam
 from diffusion_from_scratch.utils import plot_losses
 from datetime import datetime
 from diffusion_from_scratch.utils import fetch_device
+from diffusion_from_scratch.diffusion_unet import DiffusionUnet
 
 torch.random.manual_seed(7)
 
@@ -50,7 +51,8 @@ def weighted_mse(loss_w: Tensor, y: Tensor, y_pred: Tensor) -> Tensor:
     return (loss_w * ((y - y_pred) ** 2).sum(dim=(1, 2, 3))).mean()
 
 
-denoiser = Denoiser(in_channels=3, out_channels=3).to(device)
+unet = DiffusionUnet(in_channels=3, out_channels=3)
+denoiser = Denoiser(model=unet).to(device)
 optimizer = Adam(denoiser.parameters())
 n_train_steps = 20000
 validation_steps = 500

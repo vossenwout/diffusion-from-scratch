@@ -7,12 +7,14 @@ from diffusion_from_scratch.sampler import (
     edm_time_step,
     edm_stochastic_sampler,
 )
+from diffusion_from_scratch.diffusion_unet import DiffusionUnet
 
 MODEL_PATH = "model/2026-09-20_12-04-48/best.pt"
 device = fetch_device()
 model_checkpoint = torch.load(MODEL_PATH, map_location=device, weights_only=False)
 
-denoiser = Denoiser(in_channels=3, out_channels=3).to(device)
+unet = DiffusionUnet(in_channels=3, out_channels=3)
+denoiser = Denoiser(model=unet).to(device)
 denoiser.load_state_dict(model_checkpoint["model_state_dict"])
 denoiser.eval()
 
