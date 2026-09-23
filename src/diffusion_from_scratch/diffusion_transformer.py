@@ -8,7 +8,7 @@ from torch.nn import (
     SiLU,
     init,
 )
-from diffusion_from_scratch.embedding import NoiseEmbedding, SinPosEncoding
+from diffusion_from_scratch.embedding import NoiseEmbedding, TwoDimSinPosEncoding
 from diffusion_from_scratch.attention import SelfAttention
 
 
@@ -125,15 +125,17 @@ class DiffusionTransformer(Module):
     def __init__(
         self,
         num_channels: int,
-        hidden_dim: int = 1024,
-        num_layers: int = 8,
+        hidden_dim: int = 256,
+        num_layers: int = 6,
         patch_res: int = 2,
         num_heads: int = 4,
     ):
         super().__init__()
+        if hidden_dim % 2 != 0:
+            raise ValueError("hidden dim must be divisible by 2")
         self.patch_res = patch_res
         self.noise_embedding = NoiseEmbedding(emb_dim=hidden_dim)
-        self.pos_encoding = SinPosEncoding(emb_dim=hidden_dim)
+        self.pos_encoding = TwoDimSinPosEncoding(emb_dim=hidden_dim)
         self.tokenizer = ViTTokenizer(
             num_channels=num_channels, patch_res=patch_res, hidden_dim=hidden_dim
         )
@@ -157,7 +159,11 @@ class DiffusionTransformer(Module):
         # (B, hidden_dim)
         x = self.tokenizer(x)
         # (B, N, hidden_dim)
-        x = x + self.pos_encoding(torch.arange(x.size(1), device=x.device))
+
+        x = x + self.pos_encoding(
+            torch.arange(H // self.patch_res, device=x.device),  # heights
+            torch.arange(W // self.patch_res, device=x.device),  # widths
+        )
         # (B, N, hidden_dim)
         for dit_block in self.dit_blocks:
             x = dit_block(x, noise_emb)
