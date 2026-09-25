@@ -1,15 +1,16 @@
 from torch.utils.data import DataLoader, random_split
+from dataclasses import asdict
 from pathlib import Path
 import torch
 from torch import Tensor
 from torchvision import datasets, transforms
+from diffusion_from_scratch.config import DenoiserConfig, TransformerConfig
 from diffusion_from_scratch.denoiser import Denoiser
+from diffusion_from_scratch.model_factory import build_denoiser
 from torch.optim import Adam
 from diffusion_from_scratch.utils import plot_losses
 from datetime import datetime
 from diffusion_from_scratch.utils import fetch_device
-from diffusion_from_scratch.diffusion_unet import DiffusionUnet
-from diffusion_from_scratch.diffusion_transformer import DiffusionTransformer
 
 torch.random.manual_seed(7)
 
@@ -18,7 +19,10 @@ device = fetch_device()
 #  Elucidating the Design Space of Diffusion-Based Generative Models
 P_mean = -1.2
 P_std = 1.2
-sigma_data = 0.5
+model_config = DenoiserConfig(
+    model=TransformerConfig(num_channels=3),
+    sigma_data=0.5,
+)
 
 
 full_train_dataset = datasets.CIFAR10(
@@ -44,7 +48,7 @@ train_loader = DataLoader(dataset=train_dataset, batch_size=batch_size, shuffle=
 val_loader = DataLoader(val_dataset, batch_size=batch_size, shuffle=False)
 
 
-def loss_w(sigma: Tensor, sigma_data: float = sigma_data) -> Tensor:
+def loss_w(sigma: Tensor, sigma_data: float) -> Tensor:
     return (sigma**2 + sigma_data**2) / (sigma * sigma_data) ** 2
 
 
@@ -52,9 +56,7 @@ def weighted_mse(loss_w: Tensor, y: Tensor, y_pred: Tensor) -> Tensor:
     return (loss_w * ((y - y_pred) ** 2).sum(dim=(1, 2, 3))).mean()
 
 
-unet = DiffusionUnet(in_channels=3, out_channels=3)
-transformer = DiffusionTransformer(num_channels=3)
-denoiser = Denoiser(model=transformer).to(device)
+denoiser = build_denoiser(model_config).to(device)
 optimizer = Adam(denoiser.parameters())
 n_train_steps = 20000
 validation_steps = 500
@@ -84,7 +86,11 @@ def validate(denoiser: Denoiser, val_loader: DataLoader, device: torch.device):
             x = y + noise
 
             y_pred = denoiser(x=x, sigma=sigma)
-            loss = weighted_mse(loss_w=loss_w(sigma=sigma), y=y, y_pred=y_pred)
+            loss = weighted_mse(
+                loss_w=loss_w(sigma=sigma, sigma_data=denoiser.sigma_data),
+                y=y,
+                y_pred=y_pred,
+            )
 
             total_loss += loss.item() * B
             total_samples += B
@@ -112,7 +118,11 @@ while total_steps < n_train_steps:  # we control this with steps
         # predict clean y
         y_pred = denoiser(x=x, sigma=sigma)
         assert y_pred.shape == (B, C, H, W)
-        loss = weighted_mse(loss_w=loss_w(sigma=sigma), y=y, y_pred=y_pred)
+        loss = weighted_mse(
+            loss_w=loss_w(sigma=sigma, sigma_data=denoiser.sigma_data),
+            y=y,
+            y_pred=y_pred,
+        )
 
         # optimize
         optimizer.zero_grad()
@@ -135,6 +145,8 @@ while total_steps < n_train_steps:  # we control this with steps
                 best_val_loss = val_loss
                 torch.save(
                     {
+                        "checkpoint_version": 1,
+                        "model_config": asdict(model_config),
                         "step": step,
                         "model_state_dict": denoiser.state_dict(),
                         "optimizer_state_dict": optimizer.state_dict(),

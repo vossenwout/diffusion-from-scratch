@@ -1,5 +1,6 @@
 import torch
-from diffusion_from_scratch.denoiser import Denoiser
+from diffusion_from_scratch.config import config_from_dict
+from diffusion_from_scratch.model_factory import build_denoiser
 from diffusion_from_scratch.utils import fetch_device, draw_trajectory
 from diffusion_from_scratch.sampler import (
     EDMSchedule,
@@ -7,15 +8,13 @@ from diffusion_from_scratch.sampler import (
     edm_time_step,
     edm_stochastic_sampler,
 )
-from diffusion_from_scratch.diffusion_unet import DiffusionUnet
 
 MODEL_PATH = "model/2026-09-20_12-04-48/best.pt"
 device = fetch_device()
 model_checkpoint = torch.load(MODEL_PATH, map_location=device, weights_only=False)
-
-unet = DiffusionUnet(in_channels=3, out_channels=3)
-denoiser = Denoiser(model=unet).to(device)
-denoiser.load_state_dict(model_checkpoint["model_state_dict"])
+model_config = config_from_dict(model_checkpoint["model_config"])
+denoiser = build_denoiser(model_config).to(device)
+denoiser.load_state_dict(model_checkpoint["model_state_dict"], strict=True)
 denoiser.eval()
 
 # EDM params
