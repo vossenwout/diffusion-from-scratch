@@ -3,8 +3,8 @@ from dataclasses import asdict
 from pathlib import Path
 import torch
 from torch import Tensor
-from torchvision import datasets, transforms
 from diffusion_from_scratch.config import DenoiserConfig, TransformerConfig
+from diffusion_from_scratch.dataset import pokemon_sprite_dataset
 from diffusion_from_scratch.denoiser import Denoiser
 from diffusion_from_scratch.model_factory import build_denoiser
 from torch.optim import Adam
@@ -25,25 +25,17 @@ model_config = DenoiserConfig(
 )
 
 
-full_train_dataset = datasets.CIFAR10(
-    root="./data",
-    train=True,
-    download=True,
-    transform=transforms.Compose(
-        [
-            transforms.ToTensor(),
-            transforms.Normalize((0.5,) * 3, (0.5,) * 3),
-        ]
-    ),
-)
+full_train_dataset = pokemon_sprite_dataset
 
+val_size = 100
+train_size = len(full_train_dataset) - val_size
 train_dataset, val_dataset = random_split(
     full_train_dataset,
-    [49800, 200],
+    [train_size, val_size],
     generator=torch.Generator().manual_seed(7),  # make split reproducable
 )
 
-batch_size = 32
+batch_size = 8
 train_loader = DataLoader(dataset=train_dataset, batch_size=batch_size, shuffle=True)
 val_loader = DataLoader(val_dataset, batch_size=batch_size, shuffle=False)
 
@@ -57,8 +49,8 @@ def weighted_mse(loss_w: Tensor, y: Tensor, y_pred: Tensor) -> Tensor:
 
 
 denoiser = build_denoiser(model_config).to(device)
-optimizer = Adam(denoiser.parameters())
-n_train_steps = 20000
+optimizer = Adam(denoiser.parameters(), lr=1e-4)
+n_train_steps = 20_000
 validation_steps = 500
 log_steps = 50
 best_val_loss = float("inf")

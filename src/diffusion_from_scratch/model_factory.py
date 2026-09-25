@@ -31,6 +31,8 @@ def build_model(config: ModelConfig) -> Module:
             noise_emb_dim=config.noise_emb_dim,
             head_dim=config.head_dim,
             num_heads=config.num_heads,
+            level_channels=config.level_channels,
+            attention_levels=config.attention_levels,
         )
 
     assert_never(config)

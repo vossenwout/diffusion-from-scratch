@@ -21,6 +21,8 @@ class UnetConfig:
     noise_emb_dim: int = 64
     head_dim: int = 64
     num_heads: int = 4
+    level_channels: tuple[int, ...] = (128, 256, 512)
+    attention_levels: tuple[int, ...] = (2,)
 
 
 ModelConfig: TypeAlias = TransformerConfig | UnetConfig

@@ -48,6 +48,9 @@ edm_schedule = EDMSchedule()
 #    device=device,
 # )
 
+pokemon_image_shape = (3, 96, 96)
+cifa_image_shape = (3, 32, 32)
+
 sampled_images, trajectory, trajectory_sigmas = edm_stochastic_sampler(
     denoiser=denoiser,
     time_steps=edm_time_steps,
@@ -57,7 +60,7 @@ sampled_images, trajectory, trajectory_sigmas = edm_stochastic_sampler(
     S_tmax=S_tmax,
     S_churn=S_churn,
     batch_size=1,
-    image_shape=(3, 32, 32),
+    image_shape=pokemon_image_shape,
     device=device,
 )
 
