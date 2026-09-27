@@ -1,40 +1,67 @@
 from torch.utils.data import DataLoader, random_split
 from dataclasses import asdict
 from pathlib import Path
+import time
 import torch
+import wandb
 from torch import Tensor
 from diffusion_from_scratch.config import (
     DenoiserConfig,
     TransformerConfig,
+    UnetConfig,
     config_from_dict,
 )
 from diffusion_from_scratch.dataset import pokemon_sprite_dataset
 from diffusion_from_scratch.denoiser import Denoiser
 from diffusion_from_scratch.model_factory import build_denoiser
 from torch.optim import Adam
+from torchvision.utils import make_grid
+from diffusion_from_scratch.sampler import EDMSchedule, edm_time_step, euler_sampler
 from diffusion_from_scratch.utils import plot_losses
 from datetime import datetime
 from diffusion_from_scratch.utils import fetch_device
+from dotenv import load_dotenv
+
+
+"""
+Train script following train procedure of  
+Elucidating the Design Space of Diffusion-Based Generative Models
+https://arxiv.org/abs/2206.00364
+"""
+
+load_dotenv(".env")
 
 # Training configuration
 SEED = 7
-RESUME_FROM: Path | None = Path(
-    "model/2026-09-25_21-28-28/best.pt"
-)  # if filled in we will resume
+# RESUME_FROM: Path | None = Path(
+#    "model/2026-09-25_21-28-28/best.pt"
+# )  # if filled in we will resume
+RESUME_FROM: Path | None = None
 N_TRAIN_STEPS = 50_000
 VALIDATION_STEPS = 500
 LOG_STEPS = 50
-BATCH_SIZE = 32
+BATCH_SIZE = 1
 VAL_SIZE = 100
 LEARNING_RATE = 1e-4
+
+# W&B logging
+USE_WANDB = True
+WANDB_PROJECT = "diffusion-from-scratch"
+SAMPLE_EVERY_STEPS = 2_500
+SAMPLE_BATCH_SIZE = 8
+SAMPLE_N_STEPS = 20
 
 # Elucidating the Design Space of Diffusion-Based Generative Models
 P_MEAN = -1.2
 P_STD = 1.2
 
 # this is ignore if resume from is filled in
+# NEW_MODEL_CONFIG = DenoiserConfig(
+# model=TransformerConfig(num_channels=3, patch_res=4),
+# sigma_data=0.5,
+# )
 NEW_MODEL_CONFIG = DenoiserConfig(
-    model=TransformerConfig(num_channels=3, patch_res=4),
+    model=UnetConfig(),
     sigma_data=0.5,
 )
 
@@ -76,6 +103,7 @@ if RESUME_FROM is None:
     run_id = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
     run_dir = Path("model") / run_id
     run_dir.mkdir(parents=True, exist_ok=False)
+    print(f"Training new {model_config.model.architecture}")
 else:
     checkpoint = torch.load(RESUME_FROM, map_location=device, weights_only=False)
     model_config = config_from_dict(checkpoint["model_config"])
@@ -93,6 +121,23 @@ else:
     run_dir = RESUME_FROM.parent
 
     print(f"Resuming {run_dir} from step {total_steps}")
+
+wandb_run = None
+if USE_WANDB:
+    wandb_run = wandb.init(
+        project=WANDB_PROJECT,
+        id=run_dir.name,
+        resume="allow",
+        name=run_dir.name,
+        config={
+            "model": asdict(model_config),
+            "batch_size": BATCH_SIZE,
+            "learning_rate": LEARNING_RATE,
+            "target_steps": N_TRAIN_STEPS,
+            "validation_steps": VALIDATION_STEPS,
+            "dataset_size": len(full_train_dataset),
+        },
+    )
 
 
 def make_checkpoint(
@@ -116,6 +161,42 @@ def make_checkpoint(
         "val_steps": val_steps,
         "best_val_loss": best_val_loss,
     }
+
+
+def log_generated_samples(
+    denoiser: Denoiser,
+    fixed_noise: Tensor,
+    image_shape: tuple[int, int, int],
+    step: int,
+):
+    if wandb_run is not None:
+        time_steps = [
+            edm_time_step(
+                i=i,
+                sigma_max=80,
+                sigma_min=0.002,
+                rho=7,
+                N=SAMPLE_N_STEPS,
+            )
+            for i in range(SAMPLE_N_STEPS)
+        ]
+        time_steps.append(0.0)
+
+        denoiser.eval()
+        images, _, _ = euler_sampler(
+            denoiser=denoiser,
+            noise_schedule=EDMSchedule(),
+            time_steps=time_steps,
+            batch_size=SAMPLE_BATCH_SIZE,
+            image_shape=image_shape,
+            device=device,
+            initial_noise=fixed_noise,
+        )
+        denoiser.train()
+
+        images = (images.cpu() * 0.5 + 0.5).clamp(0, 1)
+        grid = make_grid(images, nrow=4)
+        wandb_run.log({"samples/generated": wandb.Image(grid)}, step=step)
 
 
 def validate(denoiser: Denoiser, val_loader: DataLoader, device: torch.device):
@@ -143,6 +224,17 @@ def validate(denoiser: Denoiser, val_loader: DataLoader, device: torch.device):
     denoiser.train()
     return total_loss / total_samples
 
+
+image_shape = tuple(full_train_dataset[0][0].shape)
+fixed_sample_noise = torch.randn(
+    (SAMPLE_BATCH_SIZE, *image_shape),
+    generator=torch.Generator().manual_seed(SEED),
+).to(device)
+
+log_start = time.perf_counter()
+log_loss = 0.0
+log_images = 0
+log_steps = 0
 
 epoch = 0
 while total_steps < N_TRAIN_STEPS:  # we control this with steps
@@ -175,16 +267,50 @@ while total_steps < N_TRAIN_STEPS:  # we control this with steps
         optimizer.step()
 
         # training stats
-        train_losses.append(loss.item())
+        loss_value = loss.item()
+        train_losses.append(loss_value)
+        log_loss += loss_value
+        log_images += B
+        log_steps += 1
 
         if step % LOG_STEPS == 0:
-            print(f"step: {step}: train loss = {loss:.4f}")
+            elapsed = time.perf_counter() - log_start
+            mean_loss = log_loss / log_steps
+            seconds_per_step = elapsed / log_steps
+            images_per_second = log_images / elapsed
+            print(
+                f"step: {step}: train loss = {mean_loss:.4f}, "
+                f"step time = {seconds_per_step:.3f}s, "
+                f"images/s = {images_per_second:.1f}"
+            )
+            if wandb_run is not None:
+                wandb_run.log(
+                    {
+                        "train/loss": mean_loss,
+                        "train/seconds_per_step": seconds_per_step,
+                        "train/images_per_second": images_per_second,
+                        "train/learning_rate": optimizer.param_groups[0]["lr"],
+                    },
+                    step=step,
+                )
+            log_start = time.perf_counter()
+            log_loss = 0.0
+            log_images = 0
+            log_steps = 0
         # checkpoints
         if step % VALIDATION_STEPS == 0:
             val_loss = validate(denoiser=denoiser, val_loader=val_loader, device=device)
             val_steps.append(step)
             val_losses.append(val_loss)
             print(f"step: {step}: validation loss = {val_loss:.4f}")
+            if wandb_run is not None:
+                wandb_run.log(
+                    {
+                        "validation/loss": val_loss,
+                        "validation/best_loss": min(best_val_loss, val_loss),
+                    },
+                    step=step,
+                )
             is_best = val_loss < best_val_loss
             if is_best:
                 print(f"step: {step}: new best loss!")
@@ -203,12 +329,28 @@ while total_steps < N_TRAIN_STEPS:  # we control this with steps
             torch.save(checkpoint, run_dir / "latest.pt")
             if is_best:
                 torch.save(checkpoint, run_dir / "best.pt")
+            # Exclude validation time from training throughput.
+            log_start = time.perf_counter()
+
+        if wandb_run is not None and step % SAMPLE_EVERY_STEPS == 0:
+            log_generated_samples(
+                denoiser=denoiser,
+                fixed_noise=fixed_sample_noise,
+                image_shape=image_shape,
+                step=step,
+            )
+            # Exclude sampling and upload time from training throughput.
+            log_start = time.perf_counter()
+
         if step >= N_TRAIN_STEPS:
             break
 
-plot_losses(
-    train_losses=train_losses,
-    val_losses=val_losses,
-    val_steps=val_steps,
-    run_dir=run_dir,
-)
+if wandb_run is None:
+    plot_losses(
+        train_losses=train_losses,
+        val_losses=val_losses,
+        val_steps=val_steps,
+        run_dir=run_dir,
+    )
+else:
+    wandb_run.finish()

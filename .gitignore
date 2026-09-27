@@ -8,6 +8,11 @@ wheels/
 
 # Virtual environments
 .venv
-data/
+data/*.gz
+data/cifar*
+data/pokemon-sprites
 model/
 .DS_Store
+
+.env
+wandb/

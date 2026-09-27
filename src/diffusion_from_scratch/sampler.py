@@ -32,12 +32,18 @@ def euler_sampler(
     batch_size: int,
     image_shape: tuple[int, int, int],
     device: torch.device,
+    initial_noise: Tensor | None = None,
 ) -> tuple[Tensor, list[Tensor], list[float]]:
     with torch.no_grad():
-        x_i = noise_schedule(t=time_steps[0], device=device) * torch.randn(
-            size=(batch_size, image_shape[0], image_shape[1], image_shape[2]),
-            device=device,
-        )
+        expected_shape = (batch_size, *image_shape)
+        if initial_noise is None:
+            initial_noise = torch.randn(size=expected_shape, device=device)
+        elif initial_noise.shape != expected_shape:
+            raise ValueError(
+                f"initial_noise must have shape {expected_shape}, "
+                f"got {tuple(initial_noise.shape)}"
+            )
+        x_i = noise_schedule(t=time_steps[0], device=device) * initial_noise.to(device)
         trajectory = [x_i.cpu()]
         trajectory_sigmas = [time_steps[0]]
 
@@ -72,12 +78,18 @@ def edm_stochastic_sampler(
     batch_size: int,
     image_shape: tuple[int, int, int],
     device: torch.device,
+    initial_noise: Tensor | None = None,
 ) -> tuple[Tensor, list[Tensor], list[float]]:
     with torch.no_grad():
-        x_i = time_steps[0] * torch.randn(
-            size=(batch_size, image_shape[0], image_shape[1], image_shape[2]),
-            device=device,
-        )
+        expected_shape = (batch_size, *image_shape)
+        if initial_noise is None:
+            initial_noise = torch.randn(size=expected_shape, device=device)
+        elif initial_noise.shape != expected_shape:
+            raise ValueError(
+                f"initial_noise must have shape {expected_shape}, "
+                f"got {tuple(initial_noise.shape)}"
+            )
+        x_i = time_steps[0] * initial_noise.to(device)
         trajectory = [x_i.cpu()]
         trajectory_sigmas = [time_steps[0]]
 

@@ -9,7 +9,7 @@ from diffusion_from_scratch.sampler import (
     edm_stochastic_sampler,
 )
 
-MODEL_PATH = "model/2026-09-20_12-04-48/best.pt"
+MODEL_PATH = "model/2026-09-26_20-44-13/best.pt"
 device = fetch_device()
 model_checkpoint = torch.load(MODEL_PATH, map_location=device, weights_only=False)
 model_config = config_from_dict(model_checkpoint["model_config"])
@@ -23,9 +23,9 @@ sigma_min = 0.002
 rho = 7
 ## to finetune experimentally
 S_noise = 1.003
-S_tmax = 50
+S_tmax = 200
 S_tmin = 0.05
-S_churn = 0
+S_churn = 40
 
 # total sample steps
 N = 50
