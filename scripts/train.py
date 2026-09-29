@@ -33,14 +33,14 @@ load_dotenv(".env")
 
 # Training configuration
 SEED = 7
-# RESUME_FROM: Path | None = Path(
-#    "model/2026-09-25_21-28-28/best.pt"
-# )  # if filled in we will resume
-RESUME_FROM: Path | None = None
+RESUME_FROM: Path | None = Path(
+    "model/pokemon-unet-v1/latest.pt"
+)  # if filled in we will resume
+# RESUME_FROM: Path | None = None
 N_TRAIN_STEPS = 50_000
 VALIDATION_STEPS = 500
 LOG_STEPS = 50
-BATCH_SIZE = 1
+BATCH_SIZE = 16
 VAL_SIZE = 100
 LEARNING_RATE = 1e-4
 
@@ -195,7 +195,7 @@ def log_generated_samples(
         denoiser.train()
 
         images = (images.cpu() * 0.5 + 0.5).clamp(0, 1)
-        grid = make_grid(images, nrow=4)
+        grid = (make_grid(images, nrow=4) * 255).round().to(torch.uint8)
         wandb_run.log({"samples/generated": wandb.Image(grid)}, step=step)
 
 
