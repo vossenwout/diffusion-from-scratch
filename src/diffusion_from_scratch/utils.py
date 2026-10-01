@@ -52,7 +52,7 @@ def draw_trajectory(
     for axis, state, sigma in zip(axes, selected_states, selected_sigmas):
         image = state[0].permute(1, 2, 0)
         image = (image * 0.5 + 0.5).clamp(0, 1)
-        axis.imshow(image)
+        axis.imshow(image, cmap="gray", vmin=0, vmax=1)
         axis.set_title(f"σ={sigma:.3g}")
         axis.axis("off")
 

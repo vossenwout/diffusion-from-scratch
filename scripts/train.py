@@ -11,7 +11,10 @@ from diffusion_from_scratch.config import (
     UnetConfig,
     config_from_dict,
 )
-from diffusion_from_scratch.dataset import get_pokemon_sprites_dataset
+from diffusion_from_scratch.dataset import (
+    get_pokemon_sprites_dataset,
+    get_gen_2_pokemon_sprites_dataset,
+)
 from diffusion_from_scratch.denoiser import Denoiser
 from diffusion_from_scratch.model_factory import build_denoiser
 from torch.optim import Adam
@@ -33,21 +36,21 @@ load_dotenv(".env")
 
 # Training configuration
 SEED = 7
-RESUME_FROM: Path | None = Path(
-    "model/pokemon-unet-v1/latest.pt"
-)  # if filled in we will resume
-# RESUME_FROM: Path | None = None
-N_TRAIN_STEPS = 50_000
+# RESUME_FROM: Path | None = Path(
+#    "model/pokemon-unet-v1/latest.pt"
+# )  # if filled in we will resume
+RESUME_FROM: Path | None = None
+N_TRAIN_STEPS = 25_000
 VALIDATION_STEPS = 500
 LOG_STEPS = 50
 BATCH_SIZE = 16
-VAL_SIZE = 100
+VAL_SIZE = 0
 LEARNING_RATE = 1e-4
 
 # W&B logging
 USE_WANDB = True
 WANDB_PROJECT = "diffusion-from-scratch"
-SAMPLE_EVERY_STEPS = 2_500
+SAMPLE_EVERY_STEPS = 100
 SAMPLE_BATCH_SIZE = 8
 SAMPLE_N_STEPS = 20
 
@@ -56,19 +59,19 @@ P_MEAN = -1.2
 P_STD = 1.2
 
 # this is ignore if resume from is filled in
-# NEW_MODEL_CONFIG = DenoiserConfig(
-# model=TransformerConfig(num_channels=3, patch_res=4),
-# sigma_data=0.5,
-# )
 NEW_MODEL_CONFIG = DenoiserConfig(
-    model=UnetConfig(),
+    model=TransformerConfig(num_channels=1, patch_res=2),
     sigma_data=0.5,
 )
+# NEW_MODEL_CONFIG = DenoiserConfig(
+# model=UnetConfig(),
+# sigma_data=0.5,
+# )
 
 
 torch.random.manual_seed(SEED)
 device = fetch_device()
-full_train_dataset = get_pokemon_sprites_dataset()
+full_train_dataset = get_gen_2_pokemon_sprites_dataset(num_samples=64)
 
 train_size = len(full_train_dataset) - VAL_SIZE
 train_dataset, val_dataset = random_split(
@@ -222,7 +225,7 @@ def validate(denoiser: Denoiser, val_loader: DataLoader, device: torch.device):
             total_loss += loss.item() * B
             total_samples += B
     denoiser.train()
-    return total_loss / total_samples
+    return total_loss / max(1, total_samples)
 
 
 image_shape = tuple(full_train_dataset[0][0].shape)

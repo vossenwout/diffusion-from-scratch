@@ -9,7 +9,7 @@ from diffusion_from_scratch.sampler import (
     edm_stochastic_sampler,
 )
 
-MODEL_PATH = "model/2026-09-26_20-44-13/best.pt"
+MODEL_PATH = "model/overfit-64-gen2-bw-scale/latest.pt"
 device = fetch_device()
 model_checkpoint = torch.load(MODEL_PATH, map_location=device, weights_only=False)
 model_config = config_from_dict(model_checkpoint["model_config"])
@@ -25,10 +25,11 @@ rho = 7
 S_noise = 1.003
 S_tmax = 200
 S_tmin = 0.05
-S_churn = 40
+# S_churn = 40
+S_churn = 0
 
 # total sample steps
-N = 50
+N = 100
 
 edm_time_steps = [
     edm_time_step(i=i, sigma_max=sigma_max, sigma_min=sigma_min, rho=rho, N=N)
@@ -48,7 +49,7 @@ edm_schedule = EDMSchedule()
 #    device=device,
 # )
 
-pokemon_image_shape = (3, 96, 96)
+pokemon_image_shape = (1, 56, 56)
 cifa_image_shape = (3, 32, 32)
 
 sampled_images, trajectory, trajectory_sigmas = edm_stochastic_sampler(
