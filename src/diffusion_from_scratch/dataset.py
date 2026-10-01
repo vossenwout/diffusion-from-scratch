@@ -32,84 +32,40 @@ def get_cifar_dataset() -> VisionDataset:
     )
 
 
-def get_test_pokemon_sprites_dataset(
-    image_size: int = 48,
-    num_samples: int = 16,
-    seed: int = 7,
-) -> Subset:
-    """Return a fixed small grayscale subset for an overfitting sanity test.
+def get_pokemon_sprites_dataset(
+    num_samples: int | None = None,
+    only_gen2: bool = False,
+    grayscale: bool = False,
+) -> datasets.ImageFolder | Subset:
+    """Load native-resolution sprites, optionally as a grayscale subset.
 
-    Images have shape (1, image_size, image_size), normalized to [-1, 1].
-    Grayscale preserves shading; it does not threshold to binary black/white.
+    only_gen2 selects the 56x56 Gen 2 collection (regular and shiny); otherwise
+    selects the original Gen 5 collection. Images are normalized to [-1, 1].
     """
-    dataset = get_pokemon_sprites_dataset()
-    dataset.transform = transforms.Compose(
-        [
-            transforms.Lambda(_add_white_background),
-            transforms.Grayscale(num_output_channels=1),
-            transforms.Resize(
-                (image_size, image_size),
-                interpolation=transforms.InterpolationMode.NEAREST,
-            ),
-            transforms.ToTensor(),
-            transforms.Normalize((0.5,), (0.5,)),
-        ]
-    )
-    indices = torch.randperm(
-        len(dataset), generator=torch.Generator().manual_seed(seed)
-    )[:num_samples].tolist()
-    return Subset(dataset, indices)
-
-
-def get_gen_2_pokemon_sprites_dataset(
-    num_samples: int = 16,
-    seed: int = 7,
-) -> Subset:
-    """Sample regular and shiny Gen 2 sprites as native 56x56 grayscale.
-
-    Images are normalized to [-1, 1], without resizing.
-    """
-
     data_dir = Path("./data")
-    sprites_dir = data_dir / "pokemon-sprites-gen-2"
+    collection = "pokemon-sprites-gen-2" if only_gen2 else "pokemon-sprites"
+    sprites_dir = data_dir / collection
     if not sprites_dir.is_dir():
-        with ZipFile(data_dir / "pokemon-sprites-gen-2.zip") as archive:
+        with ZipFile(data_dir / f"{collection}.zip") as archive:
             archive.extractall(data_dir)
 
+    image_transforms = [transforms.Lambda(_add_white_background)]
+    if grayscale:
+        image_transforms.append(transforms.Grayscale(num_output_channels=1))
+    channels = 1 if grayscale else 3
+    image_transforms.extend(
+        [
+            transforms.ToTensor(),
+            transforms.Normalize((0.5,) * channels, (0.5,) * channels),
+        ]
+    )
     dataset = datasets.ImageFolder(
         root=str(sprites_dir),
         loader=_rgba_loader,
-        transform=transforms.Compose(
-            [
-                transforms.Lambda(_add_white_background),
-                transforms.Grayscale(num_output_channels=1),
-                transforms.ToTensor(),
-                transforms.Normalize((0.5,), (0.5,)),
-            ]
-        ),
+        transform=transforms.Compose(image_transforms),
     )
-    indices = torch.randperm(
-        len(dataset), generator=torch.Generator().manual_seed(seed)
-    )[:num_samples].tolist()
+    if num_samples is None:
+        return dataset
+
+    indices = torch.randperm(len(dataset))[:num_samples].tolist()
     return Subset(dataset, indices)
-
-
-def get_pokemon_sprites_dataset() -> datasets.ImageFolder:
-    data_dir = Path("./data")
-    sprites_dir = data_dir / "pokemon-sprites"
-
-    if not sprites_dir.is_dir():
-        with ZipFile(data_dir / "pokemon-sprites.zip") as archive:
-            archive.extractall(data_dir)
-
-    return datasets.ImageFolder(
-        root=str(sprites_dir),  # gen 5 sprites
-        loader=_rgba_loader,  # want to load it with transparency channel
-        transform=transforms.Compose(
-            [
-                transforms.Lambda(_add_white_background),  # train non transparent
-                transforms.ToTensor(),  # [0, 255] -> [0, 1]
-                transforms.Normalize((0.5,) * 3, (0.5,) * 3),  # [0, 1] -> [-1, 1]
-            ]
-        ),
-    )

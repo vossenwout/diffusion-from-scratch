@@ -11,10 +11,7 @@ from diffusion_from_scratch.config import (
     UnetConfig,
     config_from_dict,
 )
-from diffusion_from_scratch.dataset import (
-    get_pokemon_sprites_dataset,
-    get_gen_2_pokemon_sprites_dataset,
-)
+from diffusion_from_scratch.dataset import get_pokemon_sprites_dataset
 from diffusion_from_scratch.denoiser import Denoiser
 from diffusion_from_scratch.model_factory import build_denoiser
 from torch.optim import Adam
@@ -71,7 +68,9 @@ NEW_MODEL_CONFIG = DenoiserConfig(
 
 torch.random.manual_seed(SEED)
 device = fetch_device()
-full_train_dataset = get_gen_2_pokemon_sprites_dataset(num_samples=64)
+full_train_dataset = get_pokemon_sprites_dataset(
+    num_samples=64, only_gen2=True, grayscale=True
+)
 
 train_size = len(full_train_dataset) - VAL_SIZE
 train_dataset, val_dataset = random_split(
