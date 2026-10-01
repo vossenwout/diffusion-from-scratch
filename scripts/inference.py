@@ -13,6 +13,7 @@ MODEL_PATH = "model/overfit-64-gen2-bw-scale/latest.pt"
 device = fetch_device()
 model_checkpoint = torch.load(MODEL_PATH, map_location=device, weights_only=False)
 model_config = config_from_dict(model_checkpoint["model_config"])
+image_shape = tuple(model_checkpoint["image_shape"])
 denoiser = build_denoiser(model_config).to(device)
 denoiser.load_state_dict(model_checkpoint["model_state_dict"], strict=True)
 denoiser.eval()
@@ -45,12 +46,9 @@ edm_schedule = EDMSchedule()
 #    noise_schedule=edm_schedule,
 #    time_steps=edm_time_steps,
 #    batch_size=1,
-#    image_shape=(3, 32, 32),
+#    image_shape=image_shape,
 #    device=device,
 # )
-
-pokemon_image_shape = (1, 56, 56)
-cifa_image_shape = (3, 32, 32)
 
 sampled_images, trajectory, trajectory_sigmas = edm_stochastic_sampler(
     denoiser=denoiser,
@@ -61,7 +59,7 @@ sampled_images, trajectory, trajectory_sigmas = edm_stochastic_sampler(
     S_tmax=S_tmax,
     S_churn=S_churn,
     batch_size=1,
-    image_shape=pokemon_image_shape,
+    image_shape=image_shape,
     device=device,
 )
 

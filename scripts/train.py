@@ -151,9 +151,11 @@ def make_checkpoint(
     val_losses: list[float],
     val_steps: list[int],
     best_val_loss: float,
+    image_shape: tuple[int, int, int],
 ) -> dict:
     return {
-        "checkpoint_version": 1,
+        "checkpoint_version": 2,
+        "image_shape": image_shape,
         "model_config": asdict(model_config),
         "step": step,
         "model_state_dict": denoiser.state_dict(),
@@ -327,6 +329,7 @@ while total_steps < N_TRAIN_STEPS:  # we control this with steps
                 val_losses=val_losses,
                 val_steps=val_steps,
                 best_val_loss=best_val_loss,
+                image_shape=image_shape,
             )
             torch.save(checkpoint, run_dir / "latest.pt")
             if is_best:
