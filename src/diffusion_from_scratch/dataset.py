@@ -32,16 +32,36 @@ def get_cifar_dataset() -> VisionDataset:
     )
 
 
+def split_dataset(
+    dataset: datasets.ImageFolder,
+    val_fraction: float = 0.1,
+) -> tuple[Subset, Subset]:
+    """
+    Split while keeping regular and shiny forms together in the same split.
+    """
+    groups: dict[str, list[int]] = {}
+    for index, (path, _) in enumerate(dataset.samples):
+        identity = Path(path).stem.split("-")[0]
+        groups.setdefault(identity, []).append(index)
+
+    identities = list(groups)
+    order = torch.randperm(len(identities)).tolist()
+    num_val = round(len(identities) * val_fraction)
+    val_identities = {identities[i] for i in order[:num_val]}
+    train_indices = []
+    val_indices = []
+    for identity, indices in groups.items():
+        target = val_indices if identity in val_identities else train_indices
+        target.extend(indices)
+
+    return Subset(dataset, train_indices), Subset(dataset, val_indices)
+
+
 def get_pokemon_sprites_dataset(
     num_samples: int | None = None,
-    only_gen2: bool = False,
+    only_gen2: bool = False,  # 56x56 gen 2 sprites vs 96x96 all gen sprites
     grayscale: bool = False,
-) -> datasets.ImageFolder | Subset:
-    """Load native-resolution sprites, optionally as a grayscale subset.
-
-    only_gen2 selects the 56x56 Gen 2 collection (regular and shiny); otherwise
-    selects the original Gen 5 collection. Images are normalized to [-1, 1].
-    """
+) -> datasets.ImageFolder:
     data_dir = Path("./data")
     collection = "pokemon-sprites-gen-2" if only_gen2 else "pokemon-sprites"
     sprites_dir = data_dir / collection
@@ -64,8 +84,9 @@ def get_pokemon_sprites_dataset(
         loader=_rgba_loader,
         transform=transforms.Compose(image_transforms),
     )
-    if num_samples is None:
-        return dataset
-
-    indices = torch.randperm(len(dataset))[:num_samples].tolist()
-    return Subset(dataset, indices)
+    if num_samples is not None:
+        indices = torch.randperm(len(dataset))[:num_samples].tolist()
+        dataset.samples = [dataset.samples[i] for i in indices]
+        dataset.imgs = dataset.samples
+        dataset.targets = [label for _, label in dataset.samples]
+    return dataset
