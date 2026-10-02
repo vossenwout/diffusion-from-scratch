@@ -10,6 +10,7 @@ class TransformerConfig:
     num_layers: int = 6
     patch_res: int = 2
     num_heads: int = 4
+    residual_dropout: float = 0.0
 
 
 @dataclass(frozen=True)

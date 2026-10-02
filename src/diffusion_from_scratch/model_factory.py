@@ -21,6 +21,7 @@ def build_model(config: ModelConfig) -> Module:
             num_layers=config.num_layers,
             patch_res=config.patch_res,
             num_heads=config.num_heads,
+            residual_dropout=config.residual_dropout,
         )
 
     if isinstance(config, UnetConfig):

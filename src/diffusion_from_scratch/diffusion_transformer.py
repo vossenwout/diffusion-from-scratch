@@ -5,6 +5,7 @@ from torch.nn import (
     Module,
     ModuleList,
     LayerNorm,
+    Dropout,
     SiLU,
     init,
 )
@@ -70,7 +71,7 @@ class AdaLNZero(Module):
 class DiTBlock(Module):
     """DiT block with adaLN-Zero"""
 
-    def __init__(self, hidden_dim: int, num_heads: int):
+    def __init__(self, hidden_dim: int, num_heads: int, residual_dropout: float = 0.0):
         super().__init__()
         self.ada_ln = AdaLNZero(hidden_dim=hidden_dim)
         self.norm = LayerNorm(
@@ -80,6 +81,7 @@ class DiTBlock(Module):
             embed_dim=hidden_dim, head_dim=hidden_dim // num_heads, num_heads=num_heads
         )
         self.ffn = FeedForward(hidden_dim=hidden_dim)
+        self.residual_dropout = Dropout(residual_dropout)
 
     def forward(self, x: Tensor, cond: Tensor) -> Tensor:
         # x: (B, N, hidden_dim); cond: (B, hidden_dim)
@@ -87,13 +89,17 @@ class DiTBlock(Module):
             cond
         )
         x = x + (
-            self.attention(
-                (1 + scale_attn[:, None, :]) * self.norm(x) + shift_attn[:, None, :]
+            self.residual_dropout(
+                self.attention(
+                    (1 + scale_attn[:, None, :]) * self.norm(x) + shift_attn[:, None, :]
+                )
             )
             * gate_attn[:, None, :]
         )
         return x + (
-            self.ffn((1 + scale_ffn[:, None, :]) * self.norm(x) + shift_ffn[:, None, :])
+            self.residual_dropout(
+                self.ffn((1 + scale_ffn[:, None, :]) * self.norm(x) + shift_ffn[:, None, :])
+            )
             * gate_ffn[:, None, :]
         )
 
@@ -129,6 +135,7 @@ class DiffusionTransformer(Module):
         num_layers: int = 6,
         patch_res: int = 2,
         num_heads: int = 4,
+        residual_dropout: float = 0.0,
     ):
         super().__init__()
         if hidden_dim % 2 != 0:
@@ -144,6 +151,7 @@ class DiffusionTransformer(Module):
                 DiTBlock(
                     hidden_dim=hidden_dim,
                     num_heads=num_heads,
+                    residual_dropout=residual_dropout,
                 )
                 for _ in range(num_layers)
             ]

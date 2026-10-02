@@ -17,7 +17,7 @@ from diffusion_from_scratch.dataset import (
 )
 from diffusion_from_scratch.denoiser import Denoiser
 from diffusion_from_scratch.model_factory import build_denoiser
-from torch.optim import Adam, AdamW
+from torch.optim import Adam
 from torchvision.utils import make_grid
 from diffusion_from_scratch.sampler import EDMSchedule, edm_time_step, euler_sampler
 from diffusion_from_scratch.utils import plot_losses
@@ -40,7 +40,7 @@ SEED = 7
 #    "model/pokemon-unet-v1/latest.pt"
 # )  # if filled in we will resume
 RESUME_FROM: Path | None = None
-N_TRAIN_STEPS = 100_000
+N_TRAIN_STEPS = 50_000
 VALIDATION_STEPS = 1000
 VALIDATION_DRAWS = 4
 LOG_STEPS = 50
@@ -59,17 +59,9 @@ SAMPLE_N_STEPS = 50
 P_MEAN = -1.2
 P_STD = 1.2
 
-# this is ignore if resume from is filled in
-# NEW_MODEL_CONFIG = DenoiserConfig(
-# model=TransformerConfig(num_channels=1, patch_res=2),
-# sigma_data=0.5,
-# )
+# Ignored when resuming from a checkpoint.
 NEW_MODEL_CONFIG = DenoiserConfig(
-    model=UnetConfig(
-        in_channels=1,
-        out_channels=1,
-        level_channels=(64, 128, 256),
-    ),
+    model=TransformerConfig(num_channels=1, patch_res=2, residual_dropout=0.1),
     sigma_data=0.5,
 )
 
@@ -100,7 +92,7 @@ def weighted_mse(loss_w: Tensor, y: Tensor, y_pred: Tensor) -> Tensor:
 if RESUME_FROM is None:
     model_config = NEW_MODEL_CONFIG
     denoiser = build_denoiser(model_config).to(device)
-    optimizer = AdamW(denoiser.parameters(), lr=LEARNING_RATE)
+    optimizer = Adam(denoiser.parameters(), lr=LEARNING_RATE)
 
     total_steps = 0
     best_val_loss = float("inf")
@@ -117,7 +109,7 @@ else:
     model_config = config_from_dict(checkpoint["model_config"])
 
     denoiser = build_denoiser(model_config).to(device)
-    optimizer = AdamW(denoiser.parameters(), lr=LEARNING_RATE)
+    optimizer = Adam(denoiser.parameters(), lr=LEARNING_RATE)
     denoiser.load_state_dict(checkpoint["model_state_dict"])
     optimizer.load_state_dict(checkpoint["optimizer_state_dict"])
 
