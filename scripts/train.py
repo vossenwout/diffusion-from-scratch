@@ -17,7 +17,7 @@ from diffusion_from_scratch.dataset import (
 )
 from diffusion_from_scratch.denoiser import Denoiser
 from diffusion_from_scratch.model_factory import build_denoiser
-from torch.optim import Adam
+from torch.optim import Adam, AdamW
 from torchvision.utils import make_grid
 from diffusion_from_scratch.sampler import EDMSchedule, edm_time_step, euler_sampler
 from diffusion_from_scratch.utils import plot_losses
@@ -40,8 +40,9 @@ SEED = 7
 #    "model/pokemon-unet-v1/latest.pt"
 # )  # if filled in we will resume
 RESUME_FROM: Path | None = None
-N_TRAIN_STEPS = 25_000
+N_TRAIN_STEPS = 100_000
 VALIDATION_STEPS = 1000
+VALIDATION_DRAWS = 4
 LOG_STEPS = 50
 BATCH_SIZE = 16
 VAL_FRACTION = 0.1
@@ -59,14 +60,18 @@ P_MEAN = -1.2
 P_STD = 1.2
 
 # this is ignore if resume from is filled in
-NEW_MODEL_CONFIG = DenoiserConfig(
-    model=TransformerConfig(num_channels=1, patch_res=2),
-    sigma_data=0.5,
-)
 # NEW_MODEL_CONFIG = DenoiserConfig(
-# model=UnetConfig(),
+# model=TransformerConfig(num_channels=1, patch_res=2),
 # sigma_data=0.5,
 # )
+NEW_MODEL_CONFIG = DenoiserConfig(
+    model=UnetConfig(
+        in_channels=1,
+        out_channels=1,
+        level_channels=(64, 128, 256),
+    ),
+    sigma_data=0.5,
+)
 
 
 torch.random.manual_seed(SEED)
@@ -76,7 +81,9 @@ full_train_dataset = get_pokemon_sprites_dataset(only_gen2=True, grayscale=True)
 train_dataset, val_dataset = split_dataset(
     full_train_dataset, val_fraction=VAL_FRACTION
 )
-print(f"Dataset split: {len(train_dataset)} training, {len(val_dataset)} validation images")
+print(
+    f"Dataset split: {len(train_dataset)} training, {len(val_dataset)} validation images"
+)
 
 train_loader = DataLoader(dataset=train_dataset, batch_size=BATCH_SIZE, shuffle=True)
 val_loader = DataLoader(val_dataset, batch_size=BATCH_SIZE, shuffle=False)
@@ -93,7 +100,7 @@ def weighted_mse(loss_w: Tensor, y: Tensor, y_pred: Tensor) -> Tensor:
 if RESUME_FROM is None:
     model_config = NEW_MODEL_CONFIG
     denoiser = build_denoiser(model_config).to(device)
-    optimizer = Adam(denoiser.parameters(), lr=LEARNING_RATE)
+    optimizer = AdamW(denoiser.parameters(), lr=LEARNING_RATE)
 
     total_steps = 0
     best_val_loss = float("inf")
@@ -110,7 +117,7 @@ else:
     model_config = config_from_dict(checkpoint["model_config"])
 
     denoiser = build_denoiser(model_config).to(device)
-    optimizer = Adam(denoiser.parameters(), lr=LEARNING_RATE)
+    optimizer = AdamW(denoiser.parameters(), lr=LEARNING_RATE)
     denoiser.load_state_dict(checkpoint["model_state_dict"])
     optimizer.load_state_dict(checkpoint["optimizer_state_dict"])
 
@@ -134,8 +141,11 @@ if USE_WANDB:
             "model": asdict(model_config),
             "batch_size": BATCH_SIZE,
             "learning_rate": LEARNING_RATE,
+            "optimizer": type(optimizer).__name__,
+            "weight_decay": optimizer.param_groups[0]["weight_decay"],
             "target_steps": N_TRAIN_STEPS,
             "validation_steps": VALIDATION_STEPS,
+            "validation_draws": VALIDATION_DRAWS,
             "dataset_size": len(full_train_dataset),
             "val_fraction": VAL_FRACTION,
             "train_size": len(train_dataset),
@@ -209,24 +219,31 @@ def validate(denoiser: Denoiser, val_loader: DataLoader, device: torch.device):
     denoiser.eval()
     total_loss = 0.0
     total_samples = 0
+    # we want each validation run to sample the same noise to compare checkpoints
+    generator = torch.Generator(device=device).manual_seed(SEED)
     with torch.no_grad():
         for y, _ in val_loader:
             B, _, _, _ = y.shape
             y = y.to(device)
 
-            sigma = (P_MEAN + P_STD * torch.randn(B, device=device)).exp()
-            noise = sigma[:, None, None, None] * torch.randn_like(y, device=device)
-            x = y + noise
+            for _ in range(VALIDATION_DRAWS):
+                sigma = (
+                    P_MEAN + P_STD * torch.randn(B, device=device, generator=generator)
+                ).exp()
+                noise = sigma[:, None, None, None] * torch.randn(
+                    y.shape, device=device, dtype=y.dtype, generator=generator
+                )
+                x = y + noise
 
-            y_pred = denoiser(x=x, sigma=sigma)
-            loss = weighted_mse(
-                loss_w=loss_w(sigma=sigma, sigma_data=denoiser.sigma_data),
-                y=y,
-                y_pred=y_pred,
-            )
+                y_pred = denoiser(x=x, sigma=sigma)
+                loss = weighted_mse(
+                    loss_w=loss_w(sigma=sigma, sigma_data=denoiser.sigma_data),
+                    y=y,
+                    y_pred=y_pred,
+                )
 
-            total_loss += loss.item() * B
-            total_samples += B
+                total_loss += loss.item() * B
+                total_samples += B
     denoiser.train()
     return total_loss / max(1, total_samples)
 
@@ -252,6 +269,10 @@ while total_steps < N_TRAIN_STEPS:  # we control this with steps
 
         B, C, H, W = y.shape
         y = y.to(device)
+
+        # Independently flip each training image horizontally with probability 0.5.
+        flip_mask = torch.rand(B, device=device) < 0.5
+        y = torch.where(flip_mask[:, None, None, None], y.flip(-1), y)
 
         # corrupt clean samples by sampling noise
         sigma = (P_MEAN + P_STD * torch.randn(B, device=device)).exp()

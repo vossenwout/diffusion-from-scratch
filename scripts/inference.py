@@ -9,7 +9,7 @@ from diffusion_from_scratch.sampler import (
     edm_stochastic_sampler,
 )
 
-MODEL_PATH = "model/overfit-64-gen2-bw-scale/latest.pt"
+MODEL_PATH = "model/2026-10-02_19-28-34/best.pt"
 device = fetch_device()
 model_checkpoint = torch.load(MODEL_PATH, map_location=device, weights_only=False)
 model_config = config_from_dict(model_checkpoint["model_config"])
