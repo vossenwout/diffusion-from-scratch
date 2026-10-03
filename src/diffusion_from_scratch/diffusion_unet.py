@@ -6,6 +6,7 @@ from torch.nn import (
     MaxPool2d,
     ConvTranspose2d,
     GroupNorm,
+    Dropout,
     SiLU,
     Linear,
     Identity,
@@ -17,10 +18,14 @@ from diffusion_from_scratch.embedding import NoiseEmbedding
 
 
 class ResBlock(Module):
-    def __init__(self, in_channels: int, out_channels: int, noise_emb_dim: int):
+    def __init__(
+        self, in_channels: int, out_channels: int, noise_emb_dim: int,
+        residual_dropout: float = 0.0,
+    ):
         super().__init__()
         self.norm_1 = GroupNorm(num_channels=in_channels, num_groups=32)
         self.act = SiLU()
+        self.dropout = Dropout(residual_dropout)
         self.conv_1 = Conv2d(
             in_channels=in_channels,
             out_channels=out_channels,
@@ -49,7 +54,7 @@ class ResBlock(Module):
         # x: [B, C, H, W]; noise_emb: [B, noise_emb_dim]
         h = self.conv_1(self.act(self.norm_1(x)))
         h = h + self.noise_emb_proj(noise_emb)[:, :, None, None]
-        h = self.conv_2(self.act(self.norm_2(h)))
+        h = self.conv_2(self.dropout(self.act(self.norm_2(h))))
         return h + self.skip_proj(x)
 
 
@@ -60,6 +65,7 @@ class ResStage(Module):
         out_channels: int,
         noise_emb_dim: int,
         num_res_blocks: int,
+        residual_dropout: float = 0.0,
     ):
         super().__init__()
         self.res_stage = ModuleList(
@@ -68,6 +74,7 @@ class ResStage(Module):
                     in_channels=in_channels if i == 0 else out_channels,
                     out_channels=out_channels,
                     noise_emb_dim=noise_emb_dim,
+                    residual_dropout=residual_dropout,
                 )
                 for i in range(num_res_blocks)
             ]
@@ -108,6 +115,7 @@ class DiffusionUnet(Module):
         num_heads: int = 4,
         level_channels: tuple[int, ...] = (128, 256, 512),
         attention_levels: tuple[int, ...] = (2,),
+        residual_dropout: float = 0.0,
     ):
         super().__init__()
         if not level_channels:
@@ -138,6 +146,7 @@ class DiffusionUnet(Module):
                     out_channels=output_channels,
                     noise_emb_dim=noise_emb_dim,
                     num_res_blocks=num_res_blocks,
+                    residual_dropout=residual_dropout,
                 )
             )
             self.encoder_attentions.append(
@@ -154,6 +163,7 @@ class DiffusionUnet(Module):
             out_channels=bottleneck_channels,
             noise_emb_dim=noise_emb_dim,
             num_res_blocks=num_res_blocks,
+            residual_dropout=residual_dropout,
         )
 
         self.upsamplers = ModuleList()
@@ -177,6 +187,7 @@ class DiffusionUnet(Module):
                     out_channels=skip_channels,
                     noise_emb_dim=noise_emb_dim,
                     num_res_blocks=num_res_blocks,
+                    residual_dropout=residual_dropout,
                 )
             )
             self.decoder_attentions.append(

@@ -34,6 +34,7 @@ def build_model(config: ModelConfig) -> Module:
             num_heads=config.num_heads,
             level_channels=config.level_channels,
             attention_levels=config.attention_levels,
+            residual_dropout=config.residual_dropout,
         )
 
     assert_never(config)

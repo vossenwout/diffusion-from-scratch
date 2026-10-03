@@ -24,6 +24,7 @@ class UnetConfig:
     num_heads: int = 4
     level_channels: tuple[int, ...] = (128, 256, 512)
     attention_levels: tuple[int, ...] = (2,)
+    residual_dropout: float = 0.0
 
 
 ModelConfig: TypeAlias = TransformerConfig | UnetConfig

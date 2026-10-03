@@ -40,7 +40,7 @@ SEED = 7
 #    "model/pokemon-unet-v1/latest.pt"
 # )  # if filled in we will resume
 RESUME_FROM: Path | None = None
-N_TRAIN_STEPS = 50_000
+N_TRAIN_STEPS = 100_000
 VALIDATION_STEPS = 1000
 VALIDATION_DRAWS = 4
 LOG_STEPS = 50
@@ -64,6 +64,15 @@ NEW_MODEL_CONFIG = DenoiserConfig(
     model=TransformerConfig(num_channels=1, patch_res=2, residual_dropout=0.1),
     sigma_data=0.5,
 )
+# NEW_MODEL_CONFIG = DenoiserConfig(
+#     model=UnetConfig(
+#         in_channels=1,
+#         out_channels=1,
+#         level_channels=(64, 128, 256),
+#         residual_dropout=0.1,
+#     ),
+#     sigma_data=0.5,
+# )
 
 
 torch.random.manual_seed(SEED)
