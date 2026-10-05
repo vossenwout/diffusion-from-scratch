@@ -8,9 +8,8 @@ import torch
 
 
 def main():
-    torch.manual_seed(7)
     dataset = get_pokemon_sprites_dataset(
-        num_samples=64, only_gen2=False, grayscale=True
+        num_samples=64, only_gen2=True, grayscale=True
     )
     images = torch.stack([dataset[i][0] for i in range(min(16, len(dataset)))])
     print(f"{len(dataset)} sprites; shape: {tuple(images.shape)}")
