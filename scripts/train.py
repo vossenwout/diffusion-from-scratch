@@ -17,7 +17,7 @@ from diffusion_from_scratch.dataset import (
 )
 from diffusion_from_scratch.denoiser import Denoiser
 from diffusion_from_scratch.model_factory import build_denoiser
-from torch.optim import Adam
+from torch.optim import AdamW, Adam
 from torchvision.utils import make_grid
 from diffusion_from_scratch.sampler import EDMSchedule, edm_time_step, euler_sampler
 from diffusion_from_scratch.utils import plot_losses
@@ -36,11 +36,11 @@ load_dotenv(".env")
 
 # Training configuration
 SEED = 7
-# RESUME_FROM: Path | None = Path(
-#    "model/pokemon-unet-v1/latest.pt"
-# )  # if filled in we will resume
-RESUME_FROM: Path | None = None
-N_TRAIN_STEPS = 100_000
+RESUME_FROM: Path | None = Path(
+    "model/2026-10-04_22-35-03/latest.pt"
+)  # if filled in we will resume
+# RESUME_FROM: Path | None = None
+N_TRAIN_STEPS = 200_000
 VALIDATION_STEPS = 1000
 VALIDATION_DRAWS = 4
 LOG_STEPS = 50
@@ -65,13 +65,13 @@ NEW_MODEL_CONFIG = DenoiserConfig(
     sigma_data=0.5,
 )
 # NEW_MODEL_CONFIG = DenoiserConfig(
-#     model=UnetConfig(
-#         in_channels=1,
-#         out_channels=1,
-#         level_channels=(64, 128, 256),
-#         residual_dropout=0.1,
-#     ),
-#     sigma_data=0.5,
+#    model=UnetConfig(
+#        in_channels=1,
+#        out_channels=1,
+#        level_channels=(64, 128, 256),
+#        residual_dropout=0.1,
+#    ),
+#    sigma_data=0.5,
 # )
 
 
@@ -101,7 +101,7 @@ def weighted_mse(loss_w: Tensor, y: Tensor, y_pred: Tensor) -> Tensor:
 if RESUME_FROM is None:
     model_config = NEW_MODEL_CONFIG
     denoiser = build_denoiser(model_config).to(device)
-    optimizer = Adam(denoiser.parameters(), lr=LEARNING_RATE)
+    optimizer = AdamW(denoiser.parameters(), lr=LEARNING_RATE)
 
     total_steps = 0
     best_val_loss = float("inf")
@@ -118,7 +118,7 @@ else:
     model_config = config_from_dict(checkpoint["model_config"])
 
     denoiser = build_denoiser(model_config).to(device)
-    optimizer = Adam(denoiser.parameters(), lr=LEARNING_RATE)
+    optimizer = AdamW(denoiser.parameters(), lr=LEARNING_RATE)
     denoiser.load_state_dict(checkpoint["model_state_dict"])
     optimizer.load_state_dict(checkpoint["optimizer_state_dict"])
 
