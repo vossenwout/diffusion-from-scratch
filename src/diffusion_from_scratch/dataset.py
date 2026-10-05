@@ -63,7 +63,7 @@ def get_pokemon_sprites_dataset(
     grayscale: bool = False,
 ) -> datasets.ImageFolder:
     data_dir = Path("./data")
-    collection = "pokemon-sprites-gen-2" if only_gen2 else "pokemon-sprites"
+    collection = "pokemon-sprites-gen-2-full" if only_gen2 else "pokemon-sprites"
     sprites_dir = data_dir / collection
     if not sprites_dir.is_dir():
         with ZipFile(data_dir / f"{collection}.zip") as archive:
