@@ -2,7 +2,12 @@ from torch import Tensor
 from torch.nn import Module
 
 
-class Denoiser(Module):
+class EDMDenoiser(Module):
+    """
+    Denoiser as defined in EDM paper:
+    https://arxiv.org/pdf/2206.00364
+    """
+
     def __init__(
         self,
         model: Module,

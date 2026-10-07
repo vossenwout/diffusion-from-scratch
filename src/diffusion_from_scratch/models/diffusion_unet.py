@@ -13,13 +13,16 @@ from torch.nn import (
     ModuleList,
 )
 
-from diffusion_from_scratch.attention import SelfAttention
-from diffusion_from_scratch.embedding import NoiseEmbedding
+from diffusion_from_scratch.models.attention import SelfAttention
+from diffusion_from_scratch.models.embedding import NoiseEmbedding
 
 
 class ResBlock(Module):
     def __init__(
-        self, in_channels: int, out_channels: int, noise_emb_dim: int,
+        self,
+        in_channels: int,
+        out_channels: int,
+        noise_emb_dim: int,
         residual_dropout: float = 0.0,
     ):
         super().__init__()

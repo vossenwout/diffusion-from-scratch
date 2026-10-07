@@ -9,8 +9,8 @@ from torch.nn import (
     SiLU,
     init,
 )
-from diffusion_from_scratch.embedding import NoiseEmbedding, TwoDimSinPosEncoding
-from diffusion_from_scratch.attention import SelfAttention
+from diffusion_from_scratch.models.embedding import NoiseEmbedding, TwoDimSinPosEncoding
+from diffusion_from_scratch.models.attention import SelfAttention
 
 
 class ViTTokenizer(Module):
@@ -98,7 +98,9 @@ class DiTBlock(Module):
         )
         return x + (
             self.residual_dropout(
-                self.ffn((1 + scale_ffn[:, None, :]) * self.norm(x) + shift_ffn[:, None, :])
+                self.ffn(
+                    (1 + scale_ffn[:, None, :]) * self.norm(x) + shift_ffn[:, None, :]
+                )
             )
             * gate_ffn[:, None, :]
         )
