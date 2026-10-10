@@ -105,9 +105,9 @@ class ModelTrainer:
         if use_wandb:
             self.wandb_run = wandb.init(
                 project=wandb_project,
-                id=run_id,
+                id=self.run_dir.name,
                 resume="allow",
-                name=run_id,
+                name=self.run_dir.name,
                 config={
                     "model": self.model_config.to_dict(),
                     "batch_size": batch_size,
@@ -145,7 +145,7 @@ class ModelTrainer:
         if run_id is None:
             run_id = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
         self.run_dir = model_dir / run_id
-        self.run_dir.mkdir(parents=True, exist_ok=True)
+        self.run_dir.mkdir(parents=True, exist_ok=False)
 
     def _init_resumed_run(
         self,
