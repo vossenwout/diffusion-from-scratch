@@ -110,6 +110,7 @@ class ModelTrainer:
                 name=self.run_dir.name,
                 config={
                     "model": self.model_config.to_dict(),
+                    "formulation": self.formulation_config.to_dict(),
                     "batch_size": batch_size,
                     "learning_rate": lr,
                     "optimizer": type(self.optimizer).__name__,
