@@ -1,67 +1,77 @@
 import torch
-from diffusion_from_scratch.config import config_from_dict
-from diffusion_from_scratch.model_factory import build_denoiser
-from diffusion_from_scratch.utils import fetch_device, draw_trajectory
-from diffusion_from_scratch.sampler import (
-    EDMSchedule,
-    euler_sampler,
-    edm_time_step,
-    edm_stochastic_sampler,
+from torch import Tensor, nn
+
+from diffusion_from_scratch.config import (
+    DDPMConfig,
+    EDMConfig,
+    FlowMatchingConfig,
+    FormulationConfig,
+    load_model_config_dict,
+    load_formulation_config_dict,
 )
+from diffusion_from_scratch.sampler import (
+    DDPMSampler,
+    EDMSampler,
+    FlowMatchingSampler,
+)
+from diffusion_from_scratch.utils import fetch_device, draw_trajectory
 
 MODEL_PATH = "model/2026-10-02_19-28-34/best.pt"
-device = fetch_device()
-model_checkpoint = torch.load(MODEL_PATH, map_location=device, weights_only=False)
-model_config = config_from_dict(model_checkpoint["model_config"])
-image_shape = tuple(model_checkpoint["image_shape"])
-denoiser = build_denoiser(model_config).to(device)
-denoiser.load_state_dict(model_checkpoint["model_state_dict"], strict=True)
-denoiser.eval()
 
-# EDM params
-sigma_max = 80
-sigma_min = 0.002
-rho = 7
-## to finetune experimentally
-S_noise = 1.003
-S_tmax = 200
-S_tmin = 0.05
-# S_churn = 40
-S_churn = 0
 
-# total sample steps
-N = 100
+def sample(
+    model: nn.Module, noise: Tensor, config: FormulationConfig
+) -> tuple[list[Tensor], list[float]]:
+    # Edit each branch to experiment with its sampling settings and solver.
+    if isinstance(config, EDMConfig):
+        sampler = EDMSampler(
+            num_steps=50,
+            sigma_data=config.sigma_data,
+            sigma_min=0.002,
+            sigma_max=80,
+            rho=7,
+        )
+        trajectory = sampler.stochastic_heun(
+            x=noise,
+            model=model,
+            S_noise=1.003,
+            S_tmin=0.05,
+            S_tmax=200,
+            S_churn=40,
+        )
+        return trajectory, sampler.timesteps.cpu().tolist()
 
-edm_time_steps = [
-    edm_time_step(i=i, sigma_max=sigma_max, sigma_min=sigma_min, rho=rho, N=N)
-    for i in range(N)
-]
+    if isinstance(config, DDPMConfig):
+        sampler = DDPMSampler(
+            num_steps=config.T,
+            beta_1=config.beta_1,
+            beta_t=config.beta_t,
+        )
+        trajectory = sampler(x=noise, model=model)
+        return trajectory, (sampler.timesteps + 1).cpu().tolist() + [0]
 
-edm_time_steps.append(0.0)  # ! don't forget to include 0 timestep
+    if isinstance(config, FlowMatchingConfig):
+        sampler = FlowMatchingSampler(num_steps=50)
+        trajectory = sampler.heun(x=noise, model=model)
+        return trajectory, sampler.timesteps.cpu().tolist()
 
-edm_schedule = EDMSchedule()
+    raise ValueError(f"Unsupported formulation: {type(config).__name__}")
 
-# sampled_images, trajectory, trajectory_sigmas = euler_sampler(
-#    denoiser=denoiser,
-#    noise_schedule=edm_schedule,
-#    time_steps=edm_time_steps,
-#    batch_size=1,
-#    image_shape=image_shape,
-#    device=device,
-# )
 
-sampled_images, trajectory, trajectory_sigmas = edm_stochastic_sampler(
-    denoiser=denoiser,
-    time_steps=edm_time_steps,
-    N=N,
-    S_noise=S_noise,
-    S_tmin=S_tmin,
-    S_tmax=S_tmax,
-    S_churn=S_churn,
-    batch_size=1,
-    image_shape=image_shape,
-    device=device,
-)
+def main():
+    device = fetch_device()
+    checkpoint = torch.load(MODEL_PATH, map_location=device, weights_only=True)
+    model_config = load_model_config_dict(checkpoint["model_config"])
+    formulation_config = load_formulation_config_dict(checkpoint["formulation_config"])
 
-print(sampled_images.shape)
-draw_trajectory(states=trajectory, sigmas=trajectory_sigmas)
+    model = model_config.build().to(device)
+    model.load_state_dict(checkpoint["model_state_dict"])
+    model.eval()
+
+    noise = torch.randn((1, *checkpoint["image_shape"]), device=device)
+    trajectory, timesteps = sample(model, noise, formulation_config)
+    draw_trajectory(states=trajectory, sigmas=timesteps)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,4 +1,11 @@
-import torch
+import typer
 
-res = torch.linspace(start=0, end=1, steps=3)
-print(res)
+
+def train(
+    lr: float = 0.3,
+):
+    print(lr)
+
+
+if __name__ == "__main__":
+    typer.run(train)

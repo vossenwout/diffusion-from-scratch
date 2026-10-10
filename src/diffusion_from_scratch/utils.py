@@ -6,21 +6,6 @@ from torchvision.utils import make_grid
 import matplotlib.pyplot as plt
 
 
-def center_crop(x: Tensor, target_shape: tuple[int, ...]):
-    if len(target_shape) != 2:
-        raise ValueError("Invalid target_shape")
-    if len(x.shape) != 4:
-        raise ValueError("Invalid amount of input dims")
-
-    _, _, H, W = x.shape
-    TH, TW = target_shape
-
-    top = (H - TH) // 2
-    left = (W - TW) // 2
-
-    return x[:, :, top : top + TH, left : left + TW]
-
-
 def draw_images(images: Tensor):
     images = images.to("cpu")
     images = (images * 0.5) + 0.5
@@ -53,25 +38,11 @@ def draw_trajectory(
         image = state[0].permute(1, 2, 0)
         image = (image * 0.5 + 0.5).clamp(0, 1)
         axis.imshow(image, cmap="gray", vmin=0, vmax=1)
-        axis.set_title(f"σ={sigma:.3g}")
+        axis.set_title(f"t={sigma:.3g}")
         axis.axis("off")
 
     plt.tight_layout()
     plt.show()
-
-
-def print_stats(data_loader: DataLoader):
-    data_iterator = iter(data_loader)
-    sample_tuple: tuple[Tensor, Tensor] = next(data_iterator)
-    images, _ = sample_tuple
-    print(images.shape)
-
-    # 3 x 32 x 32
-    print(images.max())
-    print(images.min())
-    print(images.mean())
-    print(images.std())
-    images.min()
 
 
 def plot_losses(

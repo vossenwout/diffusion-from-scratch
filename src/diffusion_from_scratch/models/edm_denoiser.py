@@ -1,8 +1,7 @@
-from torch import Tensor
-from torch.nn import Module
+from torch import Tensor, nn
 
 
-class EDMDenoiser(Module):
+class EDMDenoiser(nn.Module):
     """
     Denoiser as defined in EDM paper:
     https://arxiv.org/pdf/2206.00364
@@ -10,7 +9,7 @@ class EDMDenoiser(Module):
 
     def __init__(
         self,
-        model: Module,
+        model: nn.Module,
         sigma_data: float = 0.5,
     ):
         super().__init__()
@@ -36,3 +35,15 @@ class EDMDenoiser(Module):
             x=self.c_in(sigma=sigma)[:, None, None, None] * x,
             c_noise=self.c_noise(sigma),
         )
+
+
+def edm_denoise(
+    x: Tensor, model: nn.Module, sigma: Tensor, sigma_data: float
+) -> Tensor:
+    c_skip = (sigma_data**2 / (sigma**2 + sigma_data**2))[:, None, None, None]
+    c_out = (sigma * sigma_data / ((sigma_data**2 + sigma**2) ** 0.5))[
+        :, None, None, None
+    ]
+    c_in = (1 / (sigma**2 + sigma_data**2) ** 0.5)[:, None, None, None]
+    c_noise = sigma.log() / 4
+    return c_skip * x + c_out * model(x=c_in * x, c_noise=c_noise)

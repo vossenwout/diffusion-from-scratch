@@ -1,0 +1,3 @@
+formulation:
+  architecture: "flow_matching"
+  sigma_min: 1e-5

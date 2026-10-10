@@ -1,0 +1,9 @@
+formulation:
+  architecture: "edm"
+  sigma_data: 0.5
+  p_mean: -1.2
+  p_std: 1.2
+  # determine edm timesteps so necessary for val loss
+  sigma_max: 80
+  sigma_min: 0.002
+  rho: 7
