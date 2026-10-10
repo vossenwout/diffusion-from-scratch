@@ -13,7 +13,7 @@ data/cifar*
 data/pokemon-sprites
 data/pokemon-sprites-gen-2
 data/pokemon-sprites-gen-2-full
-./model/
+/model/
 .DS_Store
 
 .env
