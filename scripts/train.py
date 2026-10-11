@@ -17,7 +17,7 @@ def train(
     log_steps: int = 50,
     batch_size: int = 16,
     val_fraction: float = 0.1,
-    lr: float = 1e-4,
+    lr: float | None = None,
     # checkpoints
     model_dir: Path = Path("./model"),
     run_id: None | str = None,

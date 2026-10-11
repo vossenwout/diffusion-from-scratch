@@ -34,7 +34,7 @@ class ModelTrainer:
         log_steps: int,
         batch_size: int,
         val_fraction: float,
-        lr: float,
+        lr: float | None,
         # checkpoints
         model_dir: Path,
         run_id: None | str,
@@ -60,12 +60,15 @@ class ModelTrainer:
                 formulation_config_path=formulation_config_path,
                 model_dir=model_dir,
                 run_id=run_id,
-                lr=lr,
+                lr=1e-4 if lr is None else lr,
                 device=self.device,
             )
         else:
             print("Resuming run, will ignore passed model and formulation config")
-            self._init_resumed_run(resume_from=resume_from, device=self.device)
+            self._init_resumed_run(
+                resume_from=resume_from, device=self.device, lr=lr
+            )
+
 
         dataset_generator = torch.Generator().manual_seed(seed)
         self.batch_size = batch_size
@@ -109,12 +112,13 @@ class ModelTrainer:
                 project=wandb_project,
                 id=self.run_dir.name,
                 resume="allow",
+                allow_val_change=True,
                 name=self.run_dir.name,
                 config={
                     "model": self.model_config.to_dict(),
                     "formulation": self.formulation_config.to_dict(),
                     "batch_size": batch_size,
-                    "learning_rate": lr,
+                    "learning_rate": self.optimizer.param_groups[0]["lr"],
                     "optimizer": type(self.optimizer).__name__,
                     "weight_decay": self.optimizer.param_groups[0]["weight_decay"],
                     "validation_steps": val_steps,
@@ -154,6 +158,7 @@ class ModelTrainer:
         self,
         resume_from: Path,
         device: torch.device,
+        lr: float | None = None,
     ):
         checkpoint = torch.load(resume_from, map_location=device, weights_only=False)
         self.model_config = load_model_config_dict(checkpoint["model_config"])
@@ -164,6 +169,9 @@ class ModelTrainer:
         self.optimizer = AdamW(self.model.parameters())
         self.model.load_state_dict(checkpoint["model_state_dict"])
         self.optimizer.load_state_dict(checkpoint["optimizer_state_dict"])
+        if lr is not None:
+            for group in self.optimizer.param_groups:
+                group["lr"] = lr
         self.step = checkpoint["step"]
         self.best_val_loss = checkpoint["best_val_loss"]
         self.train_losses = checkpoint["train_losses"]
