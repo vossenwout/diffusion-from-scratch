@@ -1,0 +1,8 @@
+model:
+  architecture: transformer
+  num_channels: 3
+  hidden_dim: 384
+  num_layers: 12
+  patch_res: 2
+  num_heads: 6
+  residual_dropout: 0.1

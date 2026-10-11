@@ -6,6 +6,10 @@ How to train:
 1. `uv sync`
 2. `uv run scripts/train.py` 
 
+Example train run:
+`uv run scripts/train.py --model-config-path configs/model/medium_transformer.yaml --formulation-config-path configs/formulation/flow_matching.yaml --run-id fm-medium-dit-ema`
+
+
 For more info in training args check:
 `uv run scripts/train.py --help`
 
@@ -24,6 +28,4 @@ See:
 ## Models Implemented:
 - **Unet**: `src/diffusion_from_scratch/models/diffusion_unet.py`
 - **DiT**: `src/diffusion_from_scratch/models/diffusion_transformer.py`
-
-My diffusion model implementation from scratch
 
