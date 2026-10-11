@@ -264,7 +264,10 @@ class ModelTrainer:
 
     def sample_images(self, fixed_sample_noise: Tensor):
         if self.wandb_run is not None:
-            images = self.sampler(x=fixed_sample_noise, model=self.model)[-1]
+            generator = torch.Generator(device=self.device).manual_seed(self.seed)
+            images = self.sampler(
+                x=fixed_sample_noise, model=self.model, generator=generator
+            )[-1]
             images = (images.cpu() * 0.5 + 0.5).clamp(0, 1)
             grid = (make_grid(images, nrow=4) * 255).round().to(torch.uint8)
             self.wandb_run.log({"samples/generated": wandb.Image(grid)}, step=self.step)

@@ -51,7 +51,9 @@ def heun_step(
 class DiffusionSampler(Protocol):
     # default sampling method which we can call in training code
     # without knowing specific model
-    def __call__(self, x: Tensor, model: nn.Module) -> list[Tensor]: ...
+    def __call__(
+        self, x: Tensor, model: nn.Module, generator: torch.Generator | None = None
+    ) -> list[Tensor]: ...
 
 
 class FlowMatchingSampler(DiffusionSampler):
@@ -59,13 +61,16 @@ class FlowMatchingSampler(DiffusionSampler):
         self.ode_fn = FlowMatchingODEFn()
         self.timesteps = torch.linspace(start=0, end=1, steps=num_steps + 1)
 
-    def __call__(self, x: Tensor, model: nn.Module) -> list[Tensor]:
-        return self.euler(x, model=model)
+    def __call__(
+        self, x: Tensor, model: nn.Module, generator: torch.Generator | None = None
+    ) -> list[Tensor]:
+        return self.euler(x, model=model, generator=generator)
 
     def euler(
         self,
         x: Tensor,  # random N(0,I)
         model: nn.Module,
+        generator: torch.Generator | None = None,
     ) -> list[Tensor]:
         model.eval()
         trajectory = [x.cpu()]
@@ -88,6 +93,7 @@ class FlowMatchingSampler(DiffusionSampler):
         self,
         x: Tensor,  # random N(0,I)
         model: nn.Module,
+        generator: torch.Generator | None = None,
     ) -> list[Tensor]:
         model.eval()
         trajectory = [x.cpu()]
@@ -141,13 +147,16 @@ class EDMSampler(DiffusionSampler):
             + (i / (N - 1)) * (sigma_min ** (1 / rho) - sigma_max ** (1 / rho))
         ) ** rho
 
-    def __call__(self, x: Tensor, model: nn.Module) -> list[Tensor]:
-        return self.euler(x, model=model)
+    def __call__(
+        self, x: Tensor, model: nn.Module, generator: torch.Generator | None = None
+    ) -> list[Tensor]:
+        return self.euler(x, model=model, generator=generator)
 
     def euler(
         self,
         x: Tensor,  # random N(0,I)
         model: nn.Module,
+        generator: torch.Generator | None = None,
     ) -> list[Tensor]:
         model.eval()
         with torch.no_grad():
@@ -183,6 +192,7 @@ class EDMSampler(DiffusionSampler):
         S_tmin: float,
         S_tmax: float,
         S_churn: float,
+        generator: torch.Generator | None = None,
     ) -> list[Tensor]:
         """Algorithm 2 from EDM paper"""
         model.eval()
@@ -193,7 +203,9 @@ class EDMSampler(DiffusionSampler):
             x = x * self.timesteps[0]
             trajectory = [x.cpu()]
             for i in range(len(self.timesteps) - 1):
-                eps_i = S_noise * torch.randn_like(x, device=x.device)
+                eps_i = S_noise * torch.randn(
+                    x.shape, device=x.device, dtype=x.dtype, generator=generator
+                )
                 # select temporarily increase noise level
                 t_i_noisy = (
                     self.timesteps[i]
@@ -261,6 +273,7 @@ class DDPMSampler(DiffusionSampler):
         self,
         x: Tensor,  # random N(0, I)
         model: nn.Module,
+        generator: torch.Generator | None = None,
     ) -> list[Tensor]:
         model.eval()
         with torch.no_grad():
@@ -271,7 +284,9 @@ class DDPMSampler(DiffusionSampler):
                 if t == 0:
                     z = torch.zeros_like(x)
                 else:
-                    z = torch.randn_like(x)
+                    z = torch.randn(
+                        x.shape, device=x.device, dtype=x.dtype, generator=generator
+                    )
                 x = (self._alpha(t) ** -0.5) * (
                     x
                     - (
