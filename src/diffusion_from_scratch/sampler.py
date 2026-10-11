@@ -1,3 +1,5 @@
+from contextlib import contextmanager
+
 import torch
 from torch import Tensor, nn
 from typing import Protocol
@@ -48,6 +50,17 @@ def heun_step(
 """Samplers for the different diffusion approaches"""
 
 
+@contextmanager
+def _sampling_mode(model: nn.Module):
+    was_training = model.training
+    model.eval()
+    try:
+        with torch.no_grad():
+            yield
+    finally:
+        model.train(was_training)
+
+
 class DiffusionSampler(Protocol):
     # default sampling method which we can call in training code
     # without knowing specific model
@@ -72,9 +85,8 @@ class FlowMatchingSampler(DiffusionSampler):
         model: nn.Module,
         generator: torch.Generator | None = None,
     ) -> list[Tensor]:
-        model.eval()
-        trajectory = [x.cpu()]
-        with torch.no_grad():
+        with _sampling_mode(model):
+            trajectory = [x.cpu()]
             # make sure timesteps is on same device
             self.timesteps = self.timesteps.to(x.device)
             for i in range(len(self.timesteps) - 1):
@@ -86,7 +98,6 @@ class FlowMatchingSampler(DiffusionSampler):
                     t_next=self.timesteps[i + 1],
                 )
                 trajectory.append(x.cpu())
-        model.train()
         return trajectory
 
     def heun(
@@ -95,9 +106,8 @@ class FlowMatchingSampler(DiffusionSampler):
         model: nn.Module,
         generator: torch.Generator | None = None,
     ) -> list[Tensor]:
-        model.eval()
-        trajectory = [x.cpu()]
-        with torch.no_grad():
+        with _sampling_mode(model):
+            trajectory = [x.cpu()]
             # make sure timesteps is on same device
             self.timesteps = self.timesteps.to(x.device)
             for i in range(len(self.timesteps) - 1):
@@ -109,7 +119,6 @@ class FlowMatchingSampler(DiffusionSampler):
                     t_next=self.timesteps[i + 1],
                 )
                 trajectory.append(x.cpu())
-        model.train()
         return trajectory
 
 
@@ -158,8 +167,7 @@ class EDMSampler(DiffusionSampler):
         model: nn.Module,
         generator: torch.Generator | None = None,
     ) -> list[Tensor]:
-        model.eval()
-        with torch.no_grad():
+        with _sampling_mode(model):
             # make sure timesteps is on same device
             self.timesteps = self.timesteps.to(x.device)
             # edm scales initial noise
@@ -174,7 +182,6 @@ class EDMSampler(DiffusionSampler):
                     t_next=self.timesteps[i + 1],
                 )
                 trajectory.append(x.cpu())
-        model.train()
         return trajectory
 
     def _edm_gamma(
@@ -195,8 +202,7 @@ class EDMSampler(DiffusionSampler):
         generator: torch.Generator | None = None,
     ) -> list[Tensor]:
         """Algorithm 2 from EDM paper"""
-        model.eval()
-        with torch.no_grad():
+        with _sampling_mode(model):
             # make sure timesteps is on same device
             self.timesteps = self.timesteps.to(x.device)
             # edm scales initial noise
@@ -239,7 +245,6 @@ class EDMSampler(DiffusionSampler):
                         t_next=self.timesteps[i + 1],
                     )
                 trajectory.append(x.cpu())
-        model.train()
         return trajectory
 
 
@@ -275,8 +280,7 @@ class DDPMSampler(DiffusionSampler):
         model: nn.Module,
         generator: torch.Generator | None = None,
     ) -> list[Tensor]:
-        model.eval()
-        with torch.no_grad():
+        with _sampling_mode(model):
             self.betas = self.betas.to(x.device)
             self.timesteps = self.timesteps.to(x.device)
             trajectory = [x.cpu()]
@@ -295,5 +299,4 @@ class DDPMSampler(DiffusionSampler):
                     )
                 ) + (self._posterior_var(t) ** 0.5 * z)
                 trajectory.append(x.cpu())
-            model.train()
-            return trajectory
+        return trajectory
