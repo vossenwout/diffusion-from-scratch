@@ -35,6 +35,7 @@ def get_cifar_dataset() -> VisionDataset:
 def split_dataset(
     dataset: datasets.ImageFolder,
     val_fraction: float = 0.1,
+    generator: torch.Generator | None = None,
 ) -> tuple[Subset, Subset]:
     """
     Split while keeping regular and shiny forms together in the same split.
@@ -45,7 +46,7 @@ def split_dataset(
         groups.setdefault(identity, []).append(index)
 
     identities = list(groups)
-    order = torch.randperm(len(identities)).tolist()
+    order = torch.randperm(len(identities), generator=generator).tolist()
     num_val = round(len(identities) * val_fraction)
     val_identities = {identities[i] for i in order[:num_val]}
     train_indices = []
@@ -61,6 +62,7 @@ def get_pokemon_sprites_dataset(
     num_samples: int | None = None,
     only_gen2: bool = False,  # 56x56 gen 2 sprites vs 96x96 all gen sprites
     grayscale: bool = False,
+    generator: torch.Generator | None = None,
 ) -> datasets.ImageFolder:
     data_dir = Path("./data")
     collection = "pokemon-sprites-gen-2-full" if only_gen2 else "pokemon-sprites"
@@ -85,7 +87,7 @@ def get_pokemon_sprites_dataset(
         transform=transforms.Compose(image_transforms),
     )
     if num_samples is not None:
-        indices = torch.randperm(len(dataset))[:num_samples].tolist()
+        indices = torch.randperm(len(dataset), generator=generator)[:num_samples].tolist()
         dataset.samples = [dataset.samples[i] for i in indices]
         dataset.imgs = dataset.samples
         dataset.targets = [label for _, label in dataset.samples]

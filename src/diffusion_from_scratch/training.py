@@ -67,16 +67,18 @@ class ModelTrainer:
             print("Resuming run, will ignore passed model and formulation config")
             self._init_resumed_run(resume_from=resume_from, device=self.device)
 
-        # Dataset
+        dataset_generator = torch.Generator().manual_seed(seed)
         self.batch_size = batch_size
         full_train_dataset = get_pokemon_sprites_dataset(
             num_samples=num_samples,
             only_gen2=True,
             grayscale=gray_scale,
+            generator=dataset_generator,
         )
         train_dataset, val_dataset = split_dataset(
             full_train_dataset,
             val_fraction=val_fraction,
+            generator=dataset_generator,
         )
         self.train_loader = DataLoader(
             dataset=train_dataset, batch_size=batch_size, shuffle=True
