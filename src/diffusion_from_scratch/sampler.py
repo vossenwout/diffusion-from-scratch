@@ -51,7 +51,7 @@ def heun_step(
 
 
 @contextmanager
-def _sampling_mode(model: nn.Module):
+def evaluation_mode(model: nn.Module):
     was_training = model.training
     model.eval()
     try:
@@ -85,7 +85,7 @@ class FlowMatchingSampler(DiffusionSampler):
         model: nn.Module,
         generator: torch.Generator | None = None,
     ) -> list[Tensor]:
-        with _sampling_mode(model):
+        with evaluation_mode(model):
             trajectory = [x.cpu()]
             # make sure timesteps is on same device
             self.timesteps = self.timesteps.to(x.device)
@@ -106,7 +106,7 @@ class FlowMatchingSampler(DiffusionSampler):
         model: nn.Module,
         generator: torch.Generator | None = None,
     ) -> list[Tensor]:
-        with _sampling_mode(model):
+        with evaluation_mode(model):
             trajectory = [x.cpu()]
             # make sure timesteps is on same device
             self.timesteps = self.timesteps.to(x.device)
@@ -167,7 +167,7 @@ class EDMSampler(DiffusionSampler):
         model: nn.Module,
         generator: torch.Generator | None = None,
     ) -> list[Tensor]:
-        with _sampling_mode(model):
+        with evaluation_mode(model):
             # make sure timesteps is on same device
             self.timesteps = self.timesteps.to(x.device)
             # edm scales initial noise
@@ -202,7 +202,7 @@ class EDMSampler(DiffusionSampler):
         generator: torch.Generator | None = None,
     ) -> list[Tensor]:
         """Algorithm 2 from EDM paper"""
-        with _sampling_mode(model):
+        with evaluation_mode(model):
             # make sure timesteps is on same device
             self.timesteps = self.timesteps.to(x.device)
             # edm scales initial noise
@@ -280,7 +280,7 @@ class DDPMSampler(DiffusionSampler):
         model: nn.Module,
         generator: torch.Generator | None = None,
     ) -> list[Tensor]:
-        with _sampling_mode(model):
+        with evaluation_mode(model):
             self.betas = self.betas.to(x.device)
             self.timesteps = self.timesteps.to(x.device)
             trajectory = [x.cpu()]

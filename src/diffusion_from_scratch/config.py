@@ -125,7 +125,7 @@ class EDMConfig(FormulationConfig):
     architecture: Literal["edm"] = "edm"
     sigma_data: float = 0.5
     p_mean: float = -1.2
-    p_std: float = 1.0
+    p_std: float = 1.2
     # sampling timestep params are saved in config to replicate val losses
     # init an EDMSampler yourself to try different timesteps during sampling
     sigma_max: int = 80

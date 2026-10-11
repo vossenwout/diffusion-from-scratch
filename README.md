@@ -18,8 +18,8 @@ Following training/sampling formulations are supported
 - **Flow Matching**
 
 See: 
-- **loss functions**: `src/diffusion_from_scratch/sampler.py`
-- **samplers**: `src/diffusion_from_scratch/loss.py`
+- **samplers**: `src/diffusion_from_scratch/sampler.py`
+- **loss functions**: `src/diffusion_from_scratch/loss.py`
 
 ## Models Implemented:
 - **Unet**: `src/diffusion_from_scratch/models/diffusion_unet.py`

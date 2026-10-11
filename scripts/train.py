@@ -18,6 +18,7 @@ def train(
     batch_size: int = 16,
     val_fraction: float = 0.1,
     lr: float | None = None,
+    ema_decay: float | None = None,
     # checkpoints
     model_dir: Path = Path("./model"),
     run_id: None | str = None,
@@ -46,6 +47,7 @@ def train(
         batch_size=batch_size,
         val_fraction=val_fraction,
         lr=lr,
+        ema_decay=ema_decay,
         model_dir=model_dir,
         run_id=run_id,
         gray_scale=gray_scale,
