@@ -118,7 +118,7 @@ class DiffusionUnet(Module):
         num_heads: int = 4,
         level_channels: tuple[int, ...] = (128, 256, 512),
         attention_levels: tuple[int, ...] = (2,),
-        residual_dropout: float = 0.0,
+        residual_dropout: float = 0.1,
     ):
         super().__init__()
         if not level_channels:

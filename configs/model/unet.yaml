@@ -8,4 +8,4 @@ model:
   num_heads:  4
   level_channels: [128, 256, 512]
   attention_levels: [2]
-  residual_dropout: 0.0
+  residual_dropout: 0.1
