@@ -51,8 +51,10 @@ class ModelTrainer:
         sample_timesteps: int | None,
         # seed
         seed: int,
+        horizontal_flip: bool = True,
     ):
         self.seed = seed
+        self.horizontal_flip = horizontal_flip
         torch.random.manual_seed(seed)
         self.device = fetch_device()
 
@@ -129,6 +131,8 @@ class ModelTrainer:
                     "validation_draws": val_draws,
                     "log_steps": log_steps,
                     "val_fraction": val_fraction,
+                    "horizontal_flip": horizontal_flip,
+                    "extra_sprites": extra_sprites,
                     "datset_size": len(full_train_dataset),
                     "train_size": len(train_dataset),
                     "val_size": len(val_dataset),
@@ -338,7 +342,8 @@ class ModelTrainer:
             for images, _ in self.train_loader:
                 # dataset augmentation
                 images = images.to(self.device)
-                images = self._horizontal_flip(images)
+                if self.horizontal_flip:
+                    images = self._horizontal_flip(images)
 
                 # optimize model
                 loss = self.loss_fn(images=images, model=self.model)

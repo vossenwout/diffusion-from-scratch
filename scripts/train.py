@@ -24,8 +24,9 @@ def train(
     run_id: None | str = None,
     # dataset (hardcoded pokemon for my setup :))
     gray_scale: bool = False,
-    extra_sprites: bool = True,
+    extra_sprites: bool = False,
     num_samples: None | int = None,
+    horizontal_flip: bool = True,
     # wandb
     use_wandb: bool = True,
     wandb_project: str = "diffusion-from-scratch",
@@ -54,6 +55,7 @@ def train(
         gray_scale=gray_scale,
         extra_sprites=extra_sprites,
         num_samples=num_samples,
+        horizontal_flip=horizontal_flip,
         use_wandb=use_wandb,
         wandb_project=wandb_project,
         sample_steps=sample_steps,
