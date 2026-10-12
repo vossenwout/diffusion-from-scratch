@@ -13,10 +13,13 @@ class ODEFn(Protocol):
 
 
 class FlowMatchingODEFn(ODEFn):
+    def __init__(self, time_embedding_scale: float):
+        self.time_embedding_scale = time_embedding_scale
+
     def __call__(self, x: Tensor, t: Tensor, model: nn.Module) -> Tensor:
         if t.ndim == 0:
             t = t.expand(x.size(0))
-        return model(x=x, c_noise=t)
+        return model(x=x, c_noise=t * self.time_embedding_scale)
 
 
 class EDMODEFn(ODEFn):
@@ -70,8 +73,8 @@ class DiffusionSampler(Protocol):
 
 
 class FlowMatchingSampler(DiffusionSampler):
-    def __init__(self, num_steps: int):
-        self.ode_fn = FlowMatchingODEFn()
+    def __init__(self, num_steps: int, time_embedding_scale: float):
+        self.ode_fn = FlowMatchingODEFn(time_embedding_scale)
         self.timesteps = torch.linspace(start=0, end=1, steps=num_steps + 1)
 
     def __call__(

@@ -86,8 +86,9 @@ class EDMLoss(DiffusionLoss):
 class CFMLoss(DiffusionLoss):
     """CFM Loss as described in Flow Matching for Generative Modeling https://arxiv.org/pdf/2210.02747"""
 
-    def __init__(self, sigma_min: float = 1e-5):
+    def __init__(self, sigma_min: float = 1e-5, time_embedding_scale: float = 1000.0):
         self.sigma_min = sigma_min
+        self.time_embedding_scale = time_embedding_scale
 
     def _c_flow(self, t: Tensor, x: Tensor, x1: Tensor) -> Tensor:
         t = t[:, None, None, None]
@@ -110,7 +111,10 @@ class CFMLoss(DiffusionLoss):
         return (
             (
                 (
-                    model(x=self._c_flow(t=t, x=x0, x1=x1), c_noise=t)
+                    model(
+                        x=self._c_flow(t=t, x=x0, x1=x1),
+                        c_noise=t * self.time_embedding_scale,
+                    )
                     - (x1 - ((1 - self.sigma_min) * x0))
                 )
                 ** 2

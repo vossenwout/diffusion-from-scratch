@@ -102,7 +102,7 @@ class DDPMConfig(FormulationConfig):
     beta_1: float = 1e-4
     beta_t: float = 0.02
 
-    def build_sampler(self, num_steps: int) -> DiffusionSampler:
+    def build_sampler(self, num_steps: int) -> DDPMSampler:
         if num_steps != self.T:
             raise ValueError(
                 f"For standard ddpm sampling num_steps must be == T. But found num_steps={num_steps} and T={self.T}"
@@ -132,7 +132,7 @@ class EDMConfig(FormulationConfig):
     sigma_min: float = 0.002
     rho: int = 7
 
-    def build_sampler(self, num_steps: int) -> DiffusionSampler:
+    def build_sampler(self, num_steps: int) -> EDMSampler:
         return EDMSampler(
             num_steps=num_steps,
             sigma_data=self.sigma_data,
@@ -152,12 +152,17 @@ class EDMConfig(FormulationConfig):
 class FlowMatchingConfig(FormulationConfig):
     architecture: Literal["flow_matching"] = "flow_matching"
     sigma_min: float = 1e-5
+    time_embedding_scale: float = 1.0  # 1.0 in paper but I also see 1000.0 often
 
-    def build_sampler(self, num_steps: int) -> DiffusionSampler:
-        return FlowMatchingSampler(num_steps=num_steps)
+    def build_sampler(self, num_steps: int) -> FlowMatchingSampler:
+        return FlowMatchingSampler(
+            num_steps=num_steps, time_embedding_scale=self.time_embedding_scale
+        )
 
     def build_loss(self) -> DiffusionLoss:
-        return CFMLoss(sigma_min=self.sigma_min)
+        return CFMLoss(
+            sigma_min=self.sigma_min, time_embedding_scale=self.time_embedding_scale
+        )
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

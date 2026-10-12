@@ -9,11 +9,6 @@ from diffusion_from_scratch.config import (
     load_model_config_dict,
     load_formulation_config_dict,
 )
-from diffusion_from_scratch.sampler import (
-    DDPMSampler,
-    EDMSampler,
-    FlowMatchingSampler,
-)
 from diffusion_from_scratch.utils import fetch_device, draw_trajectory
 
 MODEL_PATH = "model/2026-10-02_19-28-34/best.pt"
@@ -22,15 +17,9 @@ MODEL_PATH = "model/2026-10-02_19-28-34/best.pt"
 def sample(
     model: nn.Module, noise: Tensor, config: FormulationConfig
 ) -> tuple[list[Tensor], list[float]]:
-    # Edit each branch to experiment with its sampling settings and solver.
+    # Build samplers from saved settings; choose the solver in each branch.
     if isinstance(config, EDMConfig):
-        sampler = EDMSampler(
-            num_steps=50,
-            sigma_data=config.sigma_data,
-            sigma_min=0.002,
-            sigma_max=80,
-            rho=7,
-        )
+        sampler = config.build_sampler(num_steps=50)
         trajectory = sampler.stochastic_heun(
             x=noise,
             model=model,
@@ -42,16 +31,12 @@ def sample(
         return trajectory, sampler.timesteps.cpu().tolist()
 
     if isinstance(config, DDPMConfig):
-        sampler = DDPMSampler(
-            num_steps=config.T,
-            beta_1=config.beta_1,
-            beta_t=config.beta_t,
-        )
+        sampler = config.build_sampler(num_steps=config.T)
         trajectory = sampler(x=noise, model=model)
         return trajectory, (sampler.timesteps + 1).cpu().tolist() + [0]
 
     if isinstance(config, FlowMatchingConfig):
-        sampler = FlowMatchingSampler(num_steps=50)
+        sampler = config.build_sampler(num_steps=50)
         trajectory = sampler.heun(x=noise, model=model)
         return trajectory, sampler.timesteps.cpu().tolist()
 
