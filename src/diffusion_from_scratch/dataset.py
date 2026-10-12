@@ -60,12 +60,17 @@ def split_dataset(
 
 def get_pokemon_sprites_dataset(
     num_samples: int | None = None,
-    only_gen2: bool = False,  # 56x56 gen 2 sprites vs 96x96 all gen sprites
+    extra_sprites: bool = True,  # also include fan sprites / fakemon
     grayscale: bool = False,
     generator: torch.Generator | None = None,
 ) -> datasets.ImageFolder:
     data_dir = Path("./data")
-    collection = "pokemon-sprites-gen-2-full" if only_gen2 else "pokemon-sprites"
+
+    collection = (
+        "pokemon-sprites-gen-2-full-extra"
+        if extra_sprites
+        else "pokemon-sprites-gen-2-full"
+    )
     sprites_dir = data_dir / collection
     if not sprites_dir.is_dir():
         with ZipFile(data_dir / f"{collection}.zip") as archive:
@@ -87,7 +92,9 @@ def get_pokemon_sprites_dataset(
         transform=transforms.Compose(image_transforms),
     )
     if num_samples is not None:
-        indices = torch.randperm(len(dataset), generator=generator)[:num_samples].tolist()
+        indices = torch.randperm(len(dataset), generator=generator)[
+            :num_samples
+        ].tolist()
         dataset.samples = [dataset.samples[i] for i in indices]
         dataset.imgs = dataset.samples
         dataset.targets = [label for _, label in dataset.samples]

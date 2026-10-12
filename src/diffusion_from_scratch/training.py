@@ -43,6 +43,7 @@ class ModelTrainer:
         # dataset (hardcoded pokemon for my setup :))
         gray_scale: bool,
         num_samples: None | int,
+        extra_sprites: bool,
         # wandb
         use_wandb: bool,
         wandb_project: str,
@@ -76,7 +77,7 @@ class ModelTrainer:
         self.batch_size = batch_size
         full_train_dataset = get_pokemon_sprites_dataset(
             num_samples=num_samples,
-            only_gen2=True,
+            extra_sprites=extra_sprites,
             grayscale=gray_scale,
             generator=dataset_generator,
         )

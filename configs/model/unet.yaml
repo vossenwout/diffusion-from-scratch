@@ -3,9 +3,9 @@ model:
   in_channels:  3
   out_channels: 3
   num_res_blocks: 2
-  noise_emb_dim:  64
+  noise_emb_dim:  256
   head_dim: 64
   num_heads:  4
-  level_channels: [128, 256, 512]
+  level_channels: [64, 128, 256]
   attention_levels: [2]
   residual_dropout: 0.1

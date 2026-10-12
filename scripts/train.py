@@ -24,6 +24,7 @@ def train(
     run_id: None | str = None,
     # dataset (hardcoded pokemon for my setup :))
     gray_scale: bool = False,
+    extra_sprites: bool = True,
     num_samples: None | int = None,
     # wandb
     use_wandb: bool = True,
@@ -51,6 +52,7 @@ def train(
         model_dir=model_dir,
         run_id=run_id,
         gray_scale=gray_scale,
+        extra_sprites=extra_sprites,
         num_samples=num_samples,
         use_wandb=use_wandb,
         wandb_project=wandb_project,
