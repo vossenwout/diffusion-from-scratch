@@ -11,7 +11,7 @@ from diffusion_from_scratch.config import (
 )
 from diffusion_from_scratch.utils import fetch_device, draw_trajectory
 
-MODEL_PATH = "model/fm-xl-dit-expanded-no-dropout/best.pt"
+MODEL_PATH = "model/pokemon-dit/best.pt"
 
 
 def sample(

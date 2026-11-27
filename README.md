@@ -17,6 +17,27 @@ Example train run:
 For more info in training args check:
 `uv run scripts/train.py --help`
 
+## Pretrained model
+
+The final model is a 115M-parameter DiT (24 layers, hidden size 512, patch size 2) trained with
+flow matching on Gen 2 Pokémon sprites for 4d 12h on an RTX 3090 (75k steps, best validation checkpoint).
+
+Download it from the [v1.0 release](https://github.com/vossenwout/diffusion-from-scratch/releases/tag/v1.0) (1.8 GB):
+
+```bash
+mkdir -p model/pokemon-dit
+curl -L -o model/pokemon-dit/best.pt \
+  https://github.com/vossenwout/diffusion-from-scratch/releases/download/v1.0/pokemon-dit.pt
+```
+
+Generate sprites with it:
+
+```bash
+uv run scripts/generate_sprites.py --model-path model/pokemon-dit/best.pt -n 16
+```
+
+The sprites are saved to `data/output/pokemon-dit/`. The checkpoint also contains the EMA weights
+and optimizer state, so you can resume or fine-tune training from it.
 
 ## 'Diffusion' Formulations:
 
