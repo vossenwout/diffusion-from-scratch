@@ -11,7 +11,7 @@ from diffusion_from_scratch.config import (
 )
 from diffusion_from_scratch.utils import fetch_device, draw_trajectory
 
-MODEL_PATH = "model/2026-10-02_19-28-34/best.pt"
+MODEL_PATH = "model/fm-xl-dit-expanded-no-dropout/best.pt"
 
 
 def sample(
@@ -36,7 +36,7 @@ def sample(
         return trajectory, (sampler.timesteps + 1).cpu().tolist() + [0]
 
     if isinstance(config, FlowMatchingConfig):
-        sampler = config.build_sampler(num_steps=50)
+        sampler = config.build_sampler(num_steps=100)
         trajectory = sampler.heun(x=noise, model=model)
         return trajectory, sampler.timesteps.cpu().tolist()
 

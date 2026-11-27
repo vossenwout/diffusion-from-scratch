@@ -9,6 +9,8 @@ from diffusion_from_scratch.config import (
 from diffusion_from_scratch.utils import fetch_device
 from torch.optim.swa_utils import AveragedModel, get_ema_multi_avg_fn
 from torch.optim import AdamW
+
+
 class MeasurePeak:
     def __init__(self, device: torch.device):
         self.device = device
@@ -53,7 +55,7 @@ class MeasurePeak:
 
 # estimate how much memory a certain model uses in training pass
 def benchmark(
-    model_config_path: Path = Path("configs/model/transformer.yaml"),
+    model_config_path: Path = Path("configs/model/large_transformer.yaml"),
     formulation_config_path: Path = Path("configs/formulation/edm.yaml"),
     gray_scale: bool = False,
     batch_size: int = 16,
@@ -85,7 +87,7 @@ def benchmark(
         model.train()
         n_params = sum(p.numel() for p in model.parameters())
         n_buffers = sum(b.numel() for b in model.buffers())
-        print(f"params={n_params} ({n_params/1e6:.2f}M) buffers={n_buffers}")
+        print(f"params={n_params} ({n_params / 1e6:.2f}M) buffers={n_buffers}")
         loss = loss_fn(images=synth_image_batch, model=model)
         m.mark()
         optimizer.zero_grad()
