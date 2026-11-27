@@ -42,9 +42,9 @@ and optimizer state, so you can resume or fine-tune training from it.
 ## 'Diffusion' Formulations:
 
 Following training/sampling formulations are supported
-- **DDPM**: 
-- **EDM**: 
-- **Flow Matching**
+- **DDPM**: [Denoising Diffusion Probabilistic Models](https://arxiv.org/abs/2006.11239) (Ho et al., 2020)
+- **EDM**: [Elucidating the Design Space of Diffusion-Based Generative Models](https://arxiv.org/abs/2206.00364) (Karras et al., 2022)
+- **Flow Matching**: [Flow Matching for Generative Modeling](https://arxiv.org/abs/2210.02747) (Lipman et al., 2022)
 
 See: 
 - **samplers**: `src/diffusion_from_scratch/sampler.py`
